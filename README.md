@@ -77,10 +77,12 @@ docker stop remind-pg
 
 설정은 `render.yaml`(Render Blueprint)에 있다. main에 머지되면 자동 배포된다.
 
-1. **Supabase**: 새 프로젝트(리전 Seoul) → 상단 **Connect** → **Session pooler** 주소 복사
+1. **Supabase**: 새 프로젝트(리전 **Singapore**, Render와 같은 곳) → 상단 **Connect** → **Direct** → Method **Session pooler** 주소 복사
+   - 리전이 다르면 쿼리마다 대륙 간 왕복이 생겨 응답이 몇 초씩 느려진다 (주소의 `aws-…-ap-southeast-1`이 싱가포르)
+   - DB 비밀번호는 영문·숫자로만 정한다. `@ # / ? % :`가 있으면 주소가 깨져 인증에 실패한다
    - Direct connection(`db.xxx.supabase.co`)은 IPv6 전용이라 Render에서 접속되지 않는다
 2. **Render**: **New → Blueprint** → 이 레포 선택 → 값 입력
-   - `DATABASE_URL`: 1의 주소 (비밀번호 자리 `[YOUR-PASSWORD]`를 실제 값으로)
+   - `DATABASE_URL`: 1의 주소 (`[YOUR-PASSWORD]`를 대괄호까지 지우고 실제 비밀번호로)
    - `ANTHROPIC_API_KEY`: Claude Console에서 만든 키
    - `CORS_ORIGINS`: 프론트 주소 (예: `http://localhost:3000,https://remind.vercel.app`)
 3. **데모 데이터** (내 PC에서 한 번): `.env`의 `DATABASE_URL`을 Supabase 주소로 바꾸고
@@ -90,7 +92,8 @@ docker stop remind-pg
 4. 확인: `https://<서비스 이름>.onrender.com/health`, Swagger는 `/docs`
 
 주의
-- 테이블은 서버가 시작할 때 자동으로 만든다 (마이그레이션 도구 없음)
+- 테이블은 서버가 시작할 때 자동으로 만든다 (마이그레이션 도구 없음). DB에 접속하지 못하면 서버가 뜨지 않으므로, 배포 실패 시 로그에서 `password authentication failed` 등을 먼저 본다
+- 파이썬 버전은 `.python-version`(3.12)으로 고정한다
 - Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 다음 첫 요청은 깨어나는 데 약 1분 걸린다
 - 재배포·재시작하면 LLM 캐시(`.llm_cache/`)가 지워진다. 오프라인 재생(`cache_only`) 시연은 로컬 서버로 한다
 - `LLM_MODE`는 Render 대시보드 Environment에서 바꾼다. 프론트 연동 중엔 `off`, AI 화면 확인·리허설 땐 `live`
