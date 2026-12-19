@@ -1,4 +1,4 @@
-from datetime import date as date_type, time
+from datetime import date as date_type, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -55,5 +55,266 @@ class FixedEventOut(BaseModel):
 class FixedEventMutation(BaseModel):
     event: FixedEventOut
     warnings: list[str] = []
-    # 복구 계획 제안(§4 ⑤). 플래닝 API가 붙으면 채운다. 지금은 항상 null
-    proposal: dict | None = None
+    # 복구 계획 제안(§4 ⑤). 진행 중인 과제가 없으면 null
+    proposal: "ProposalOut | None" = None
+
+
+# ------------------------------------------------------------------ 공통 출력
+
+
+Category = Literal["report", "coding", "presentation", "exam", "etc"]
+Mode = Literal["uniform", "midterm", "time_limit", "small_first"]
+TypeCode = Literal["planner", "deadline_driven", "perfectionist", "slow_starter"]
+
+
+class BlockOut(BaseModel):
+    id: int | None
+    task_id: int
+    assignment_id: int
+    task_title: str
+    assignment_title: str | None
+    task_kind: str
+    start_at: datetime
+    end_at: datetime
+    status: str
+
+
+class RiskOut(BaseModel):
+    assignment_id: int
+    level: Literal["safe", "caution", "danger"]
+    ratio: float | None
+    needed_minutes: int
+    assigned_minutes: int
+    spare_minutes: int
+    unscheduled_minutes: int
+    reason: str | None
+
+
+class PlanOut(BaseModel):
+    blocks: list[BlockOut]
+    risks: list[RiskOut]
+
+
+class ChangeOut(BaseModel):
+    task_id: int
+    task_title: str
+    before: list[str]
+    after: list[str]
+
+
+class UnscheduledOut(BaseModel):
+    task_id: int
+    minutes: int
+
+
+class ProposalOut(BaseModel):
+    id: int
+    blocks: list[BlockOut]
+    changes: list[ChangeOut]
+    risk_before: list[RiskOut]
+    risk_after: list[RiskOut]
+    suggest_emergency: list[int]
+    unscheduled: list[UnscheduledOut]
+
+
+# ------------------------------------------------------------------ 사용자·설문
+
+class SurveyIn(BaseModel):
+    q1_start: Literal["immediately", "week_before", "day_before", "same_day"]
+    q2_keep_plan: Literal["mostly", "half", "rarely"]
+    q3_revise: Literal["yes", "sometimes", "no"]
+    q4_time: Literal["morning", "afternoon", "night", "dawn"]
+    q5_focus: Literal[30, 60, 120]
+
+
+class SurveySettings(BaseModel):
+    distribution_mode: Mode
+    distribution_label: str
+    buffer_minutes: int
+    chunk_minutes: int
+    preferred_time: str
+
+
+class SurveyOut(BaseModel):
+    type_primary: TypeCode
+    type_secondary: TypeCode | None
+    type_label: str
+    settings: SurveySettings
+    explanation: str
+
+
+class MeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    type_primary: str | None
+    type_secondary: str | None
+    preferred_time: str
+    chunk_minutes: int
+    daily_max_minutes: int
+    sleep_start: time
+    sleep_end: time
+
+
+class MeUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=50)
+    preferred_time: Literal["morning", "afternoon", "night", "dawn"] | None = None
+    chunk_minutes: Literal[30, 60, 90, 120] | None = None
+    daily_max_minutes: int | None = Field(default=None, ge=60, le=600)
+    sleep_start: time | None = None
+    sleep_end: time | None = None
+
+
+# ------------------------------------------------------------------ 과제·작업
+
+class ParseIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    posted_at: date_type | None = None
+
+
+class ParseOut(BaseModel):
+    title: str
+    category: Category
+    due_at: datetime | None
+    description: str
+    source_text: str
+    warnings: list[str]
+
+
+class AssignmentCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    category: Category
+    due_at: datetime
+    description: str | None = Field(default=None, max_length=5000)
+    source_text: str | None = Field(default=None, max_length=20000)
+    distribution_mode: Mode | None = None
+
+
+class AssignmentUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    category: Category | None = None
+    due_at: datetime | None = None
+    description: str | None = Field(default=None, max_length=5000)
+    distribution_mode: Mode | None = None
+
+
+class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    est_minutes: int
+    order_index: int
+    depends_on: int | None
+    required: bool
+    status: str
+    kind: str
+    priority: str | None
+    reduced_minutes: int | None
+
+
+class TaskUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    est_minutes: int | None = Field(default=None, ge=15, le=600, multiple_of=15)
+    required: bool | None = None
+
+
+class AssignmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    category: str
+    description: str | None
+    due_at: datetime
+    distribution_mode: str | None
+    effective_mode: str | None = None
+    status: str
+    emergency: bool
+    created_at: datetime
+
+
+class AssignmentDetail(BaseModel):
+    assignment: AssignmentOut
+    tasks: list[TaskOut]
+    ai_used: bool | None = None
+    plan: PlanOut | None = None
+
+
+class EmergencyTaskOut(BaseModel):
+    task_id: int
+    title: str
+    est_minutes: int
+    priority: Literal["required", "reducible", "optional"]
+    reduced_minutes: int
+
+
+class EmergencyOut(BaseModel):
+    assignment_id: int
+    message: str
+    tasks: list[EmergencyTaskOut]
+    proposal: ProposalOut
+
+
+# ------------------------------------------------------------------ 실행·피드백
+
+class DoneIn(BaseModel):
+    actual_minutes: int | None = Field(default=None, ge=1, le=1440)
+    task_completed: bool | None = None
+
+
+class KChange(BaseModel):
+    category: str
+    before: float
+    after: float
+
+
+class DoneOut(BaseModel):
+    block: BlockOut
+    task_status: str
+    assignment_status: str
+    k: KChange | None
+
+
+class AcceptIn(BaseModel):
+    proposal_id: int
+
+
+class FeedbackIn(BaseModel):
+    assignment_id: int
+    feedback: Literal["tight", "ok", "loose"]
+
+
+class FeedbackOut(BaseModel):
+    message: str
+    daily_max_minutes_before: int
+    daily_max_minutes: int
+
+
+class ReportItem(BaseModel):
+    category: str
+    k: float
+    sentence: str
+
+
+class DashboardAssignment(BaseModel):
+    id: int
+    title: str
+    category: str
+    due_at: datetime
+    time_left_minutes: int
+    effective_mode: str
+    emergency: bool
+    progress: float
+    risk: RiskOut | None
+
+
+class DashboardOut(BaseModel):
+    now: datetime
+    assignments: list[DashboardAssignment]
+    today_blocks: list[BlockOut]
+    week_blocks: list[BlockOut]
+
+
+FixedEventMutation.model_rebuild()
