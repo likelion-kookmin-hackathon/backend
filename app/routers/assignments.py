@@ -23,7 +23,7 @@ from app.services.planning import build_context, current_result, make_proposal, 
 from app.services.profile import get_user, resolve_mode
 from app.services.shapes import delete_task, sync_shape_tasks
 
-router = APIRouter(tags=["과제"])
+router = APIRouter(tags=["3. 과제·작업"])
 
 
 def _get_assignment(db: Session, assignment_id: int) -> Assignment:
@@ -43,14 +43,27 @@ def _out(db: Session, a: Assignment) -> AssignmentOut:
     return out
 
 
-@router.post("/assignments/parse", response_model=ParseOut)
+@router.post("/assignments/parse", response_model=ParseOut, summary="공지 줄글 → 확인 폼 초안")
 def parse_assignment(body: ParseIn):
+    """붙여넣은 공지에서 제목·유형·마감·요약을 뽑는다. **저장하지 않는다.**
+
+    - `due_at: null`이면 마감을 못 찾은 것 → 입력칸 강조
+    - `warnings`는 확인 폼 상단에 표시
+    - `posted_at`(선택)은 "다음 주 금요일" 같은 상대 날짜의 기준일
+    - 처음 호출은 2~10초 걸린다
+    """
     result = parse_notice(body.text, body.posted_at, now())
     return {**result, "source_text": body.text}
 
 
-@router.post("/assignments", response_model=AssignmentDetail, status_code=201)
+@router.post("/assignments", response_model=AssignmentDetail, status_code=201, summary="과제 등록 + 하위 작업 자동 세분화")
 def create_assignment(body: AssignmentCreate, db: Session = Depends(get_db)):
+    """확인 폼 값으로 저장하고 하위 작업을 만든다. 분배 방식에 따라 수정 전용 시간·첫 미션 작업이 자동으로 붙는다.
+
+    - **등록 뒤 `POST /plan`을 불러야 캘린더에 배치된다**
+    - 마감이 지났으면 422
+    - `ai_used: false`면 템플릿으로 세분화한 것
+    """
     user = get_user(db)
     current = now()
     due = to_kst(body.due_at)
@@ -81,23 +94,24 @@ def create_assignment(body: AssignmentCreate, db: Session = Depends(get_db)):
     return {"assignment": _out(db, a), "tasks": _tasks(db, a), "ai_used": ai_used}
 
 
-@router.get("/assignments", response_model=list[AssignmentOut])
+@router.get("/assignments", response_model=list[AssignmentOut], summary="과제 목록")
 def list_assignments(db: Session = Depends(get_db)):
+    """진행 중 → 완료 순, 마감 순."""
     user = get_user(db)
     rows = db.scalars(select(Assignment).where(Assignment.user_id == user.id)
                       .order_by(Assignment.status, Assignment.due_at))
     return [_out(db, a) for a in rows]
 
 
-@router.get("/assignments/{assignment_id}", response_model=AssignmentDetail)
+@router.get("/assignments/{assignment_id}", response_model=AssignmentDetail, summary="과제 상세 + 하위 작업")
 def get_assignment(assignment_id: int, db: Session = Depends(get_db)):
     a = _get_assignment(db, assignment_id)
     return {"assignment": _out(db, a), "tasks": _tasks(db, a)}
 
 
-@router.patch("/assignments/{assignment_id}", response_model=AssignmentDetail)
+@router.patch("/assignments/{assignment_id}", response_model=AssignmentDetail, summary="과제 수정 (분배 방식 변경)")
 def update_assignment(assignment_id: int, body: AssignmentUpdate, db: Session = Depends(get_db)):
-    """분배 방식·마감을 바꾸면 곧바로 다시 계획해서 저장하고 결과를 돌려준다 (데모 3단계)."""
+    """분배 방식·마감·유형을 바꾸면 **곧바로 다시 계획해서 저장**하고 결과를 `plan`에 담아 준다 → 그대로 캘린더를 다시 그리면 된다 (시연 3단계)."""
     a = _get_assignment(db, assignment_id)
     changes = body.model_dump(exclude_unset=True)
     if "due_at" in changes and changes["due_at"] is not None:
@@ -113,8 +127,9 @@ def update_assignment(assignment_id: int, body: AssignmentUpdate, db: Session = 
     return {"assignment": _out(db, a), "tasks": _tasks(db, a), "plan": plan}
 
 
-@router.delete("/assignments/{assignment_id}", status_code=204)
+@router.delete("/assignments/{assignment_id}", status_code=204, summary="과제 삭제")
 def delete_assignment(assignment_id: int, db: Session = Depends(get_db)):
+    """204, 본문 없음."""
     a = _get_assignment(db, assignment_id)
     for t in _tasks(db, a):
         delete_task(db, t)
@@ -124,8 +139,9 @@ def delete_assignment(assignment_id: int, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-@router.patch("/tasks/{task_id}", response_model=TaskOut)
+@router.patch("/tasks/{task_id}", response_model=TaskOut, summary="하위 작업 수정")
 def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db)):
+    """`est_minutes`는 15의 배수(15~600). 바꾼 뒤 `POST /plan` 또는 `POST /plan/propose`."""
     t = db.get(Task, task_id)
     if t is None:
         raise HTTPException(404, "작업을 찾을 수 없어요")
@@ -137,8 +153,9 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db)):
     return t
 
 
-@router.delete("/tasks/{task_id}", status_code=204)
+@router.delete("/tasks/{task_id}", status_code=204, summary="하위 작업 삭제")
 def remove_task(task_id: int, db: Session = Depends(get_db)):
+    """204, 본문 없음."""
     t = db.get(Task, task_id)
     if t is None:
         raise HTTPException(404, "작업을 찾을 수 없어요")
@@ -148,9 +165,12 @@ def remove_task(task_id: int, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-@router.post("/assignments/{assignment_id}/emergency", response_model=EmergencyOut)
+@router.post("/assignments/{assignment_id}/emergency", response_model=EmergencyOut, summary="긴급 모드 제안")
 def emergency(assignment_id: int, db: Session = Depends(get_db)):
-    """⑥ 긴급 마감 모드: 필수 작업만 남긴 최소 제출 계획을 '제안'으로 돌려준다."""
+    """필수 작업만 남긴 최소 제출 계획을 **제안**으로 돌려준다. 작업별 `priority`: `required` 필수 · `reducible` 축소(`reduced_minutes`) · `optional` 생략.
+
+    복구 제안의 `suggest_emergency`에 있는 과제에 버튼을 보여 주고, 수락은 `POST /plan/accept`.
+    """
     user = get_user(db)
     a = _get_assignment(db, assignment_id)
     if a.status != "active":
