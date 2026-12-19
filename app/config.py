@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 60.0
     # 쉼표로 구분한 프론트 주소 목록
     cors_origins: str = "http://localhost:3000"
+    # 주소가 매번 바뀌는 미리보기 배포용 정규식. 예: https://.*\\.vercel\\.app
+    cors_origin_regex: str | None = None
 
 
 @lru_cache

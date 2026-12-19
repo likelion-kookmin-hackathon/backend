@@ -1,7 +1,8 @@
 import os
 
 # app을 import하기 전에 설정해야 엔진이 메모리 DB로 만들어진다
-os.environ["DATABASE_URL"] = "sqlite://"
+# TEST_DATABASE_URL을 주면 그 DB(예: 로컬 Postgres)로 같은 테스트를 돌린다
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite://")
 os.environ["LLM_MODE"] = "off"  # 테스트는 LLM을 부르지 않는다 (규칙 기반 결과)
 os.environ.pop("DEMO_NOW", None)
 
