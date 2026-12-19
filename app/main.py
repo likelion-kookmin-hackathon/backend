@@ -8,6 +8,7 @@ from app.clock import now
 from app.config import get_settings
 from app.db import Base, SessionLocal, engine
 from app.models import DEMO_USER_ID, User
+from app.routers import fixed_events
 
 
 def init_db(bind=engine, session_factory=SessionLocal) -> None:
@@ -32,6 +33,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(fixed_events.router)
 
 
 @app.get("/health", tags=["기타"])
