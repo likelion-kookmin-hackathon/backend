@@ -75,6 +75,9 @@ docker stop remind-pg
 
 ## 배포 (Render + Supabase)
 
+- 서버: https://remind-backend-4aw1.onrender.com (Swagger: `/docs`)
+- 리전: Render·Supabase 모두 싱가포르
+
 설정은 `render.yaml`(Render Blueprint)에 있다. main에 머지되면 자동 배포된다.
 
 1. **Supabase**: 새 프로젝트(리전 **Singapore**, Render와 같은 곳) → 상단 **Connect** → **Direct** → Method **Session pooler** 주소 복사
