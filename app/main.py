@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db import Base, SessionLocal, engine
 from app.docs import API_DESCRIPTION, OPENAPI_TAGS, SWAGGER_UI_PARAMETERS
 from app.models import DEMO_USER_ID, User
-from app.routers import assignments, fixed_events, me, plan
+from app.routers import assignments, demo, fixed_events, me, plan
 
 
 def init_db(bind=engine, session_factory=SessionLocal) -> None:
@@ -47,6 +47,7 @@ app.include_router(me.router)
 app.include_router(fixed_events.router)
 app.include_router(assignments.router)
 app.include_router(plan.router)
+app.include_router(demo.router)
 
 
 @app.get("/health", tags=["기타"], summary="서버 상태·현재 시각")

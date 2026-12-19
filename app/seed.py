@@ -123,6 +123,20 @@ def seed(db) -> None:
     db.commit()
 
 
+def reset_demo() -> dict:
+    """모든 테이블을 지우고 데모 데이터로 다시 채운 뒤 계획까지 저장한다 (CLI·POST /demo/reset 공용).
+
+    테이블을 다시 만들기 때문에 id가 1부터 다시 시작해, 시연 대본의 블록 번호가 매번 같다.
+    호출하는 쪽은 DB 세션을 열어 둔 채로 부르면 안 된다 (Postgres는 열린 트랜잭션이 있으면 DROP이 기다린다).
+    """
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        seed(db)
+        user = db.get(User, DEMO_USER_ID)
+        return run_and_save(db, user, now())
+
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if engine.dialect.name != "sqlite" and "--yes" not in argv:
@@ -131,12 +145,7 @@ def main(argv: list[str] | None = None) -> None:
             f"{engine.dialect.name} DB의 모든 데이터를 지우고 데모 데이터로 다시 채웁니다.\n"
             "계속하려면 --yes 를 붙여 다시 실행하세요: uv run python -m app.seed --yes"
         )
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        seed(db)
-        user = db.get(User, DEMO_USER_ID)
-        result = run_and_save(db, user, now())
+    result = reset_demo()
     print(f"시드 완료: 기준 시각 {now():%Y-%m-%d %H:%M}, 블록 {len(result['blocks'])}개")
     for r in result["risks"]:
         print(f"  과제 {r['assignment_id']}: {r['level']} (여유율 {r['ratio']}) {r['reason']}")
