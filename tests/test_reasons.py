@@ -77,3 +77,15 @@ def test_llm_off_runs_without_threads(client, demo_now, monkeypatch):
     d = client.get("/dashboard").json()
     assert all(a["risk"]["reason"] for a in d["assignments"])
     assert not created
+
+
+def test_template_reason_never_says_zero_minutes():
+    from app.llm.features import template_reason
+    # 주의: 남는 시간 0 / 1시간 미만 / 그 이상
+    zero = template_reason("caution", 120, 120, 0, 0)
+    assert "0분" not in zero and "남는 시간이 없어서" in zero
+    assert "30분밖에" in template_reason("caution", 120, 120, 30, 0)
+    assert "1시간 30분 있지만" in template_reason("caution", 300, 300, 90, 0)
+    # 위험: 쓸 수 있는 시간이 아예 없음
+    none = template_reason("danger", 120, 0, 0, 0)
+    assert "0분" not in none and "작업할 시간이 없어요" in none
