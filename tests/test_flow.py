@@ -194,3 +194,32 @@ def test_broken_plan_is_danger_until_recovered(setup):
     after = next(r for r in proposal["risk_after"] if r["assignment_id"] == aid)
     assert before["level"] == "danger" and "복구" in before["reason"]
     assert after["level"] != "danger"
+
+
+def test_perfectionist_plans_with_k(setup):
+    """#9 결정: 완벽주의형도 est × k를 배치한다 (리포트 카드의 보정값과 일정이 일치)."""
+    from app.db import SessionLocal
+    from app.models import DEMO_USER_ID, UserK
+
+    with SessionLocal() as db:
+        db.add(UserK(user_id=DEMO_USER_ID, category="report", k=1.6))
+        db.commit()
+
+    body = create(setup, due="2026-12-24T23:59:00+09:00")
+    assert body["assignment"]["effective_mode"] == "time_limit"
+    est = sum(t["est_minutes"] for t in body["tasks"])
+    blocks = setup.post("/plan").json()["blocks"]
+
+    planned = {}
+    for b in blocks:
+        planned.setdefault(b["task_id"], 0)
+        planned[b["task_id"]] += (
+            int(b["end_at"][11:13]) * 60 + int(b["end_at"][14:16])
+            - int(b["start_at"][11:13]) * 60 - int(b["start_at"][14:16])
+        )
+    for t in body["tasks"]:
+        expected = -(-int(t["est_minutes"] * 1.6) // 15) * 15
+        assert planned[t["id"]] == expected, t["title"]
+    assert sum(planned.values()) > est  # k 없이 est만 배치하면 실패
+    report = {r["category"]: r for r in setup.get("/report").json()}
+    assert report["report"]["k"] == 1.6
