@@ -26,7 +26,12 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="AI 마감 내비게이션 API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(
+    title="Re:mind API",
+    description="계획이 틀어져도 마감은 지켜주는, 대학생 과제 전용 AI 마감 내비게이션",
+    version="0.1.0",
+    lifespan=lifespan,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in get_settings().cors_origins.split(",") if o.strip()],
@@ -41,4 +46,4 @@ app.include_router(plan.router)
 
 @app.get("/health", tags=["기타"])
 def health():
-    return {"status": "ok", "now": now().isoformat()}
+    return {"service": "Re:mind", "status": "ok", "now": now().isoformat()}

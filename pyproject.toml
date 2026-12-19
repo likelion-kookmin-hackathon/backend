@@ -1,7 +1,7 @@
 [project]
-name = "deadline-nav-backend"
+name = "remind-backend"
 version = "0.1.0"
-description = "AI 마감 내비게이션 백엔드"
+description = "Re:mind 백엔드 — 대학생 과제 전용 AI 마감 내비게이션"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
