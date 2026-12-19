@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, create_engine, text
+from sqlalchemy import DateTime, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
@@ -44,10 +44,31 @@ def create_tables(bind) -> None:
     BYPASSRLS 권한이 있어 영향이 없다. 데모 초기화가 테이블을 다시 만들므로 만들 때마다 켠다.
     """
     Base.metadata.create_all(bind)
+    add_missing_columns(bind)
     if bind.dialect.name == "postgresql":
         with bind.begin() as conn:
             for table in Base.metadata.sorted_tables:
                 conn.execute(text(f'ALTER TABLE "{table.name}" ENABLE ROW LEVEL SECURITY'))
+
+
+def add_missing_columns(bind) -> None:
+    """이미 있는 테이블에 모델에서 새로 생긴 nullable 컬럼을 추가한다 (해커톤용 최소 마이그레이션).
+
+    create_all은 없는 테이블만 만들고 기존 테이블은 바꾸지 않는다. 배포 DB에 손으로 ALTER하지
+    않도록, 값이 없어도 되는(nullable) 컬럼만 자동으로 붙인다. 그 밖의 변경은 직접 처리한다.
+    """
+    insp = inspect(bind)
+    existing_tables = set(insp.get_table_names())
+    with bind.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in have or not col.nullable or col.primary_key:
+                    continue
+                ddl = col.type.compile(dialect=bind.dialect)
+                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}'))
 
 
 def sync_id_sequences(bind) -> None:

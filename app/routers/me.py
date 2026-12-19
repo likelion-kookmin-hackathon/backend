@@ -21,9 +21,16 @@ def get_me(db: Session = Depends(get_db), user: User = Depends(current_user)):
 
 @router.patch("/me", response_model=MeOut, summary="내 설정 변경")
 def update_me(body: MeUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """바꿀 필드만 보낸다. 바꾼 뒤 일정에 반영하려면 `POST /plan/propose`(미리보기) 또는 `POST /plan`."""
+    """바꿀 필드만 보낸다. 온보딩의 닉네임(`name`)·전공(`major`)·하루 작업 시간(`daily_max_minutes`)도 여기로 저장한다.
+
+    일정에 영향을 주는 값을 바꾼 뒤 반영하려면 `POST /plan/propose`(미리보기) 또는 `POST /plan`.
+    """
     for k, v in body.model_dump(exclude_unset=True).items():
-        if v is not None:
+        if k in ("name", "major") and isinstance(v, str):
+            v = v.strip() or None
+            if k == "name" and v is None:
+                continue  # 닉네임은 비울 수 없다
+        if k == "major" or v is not None:
             setattr(user, k, v)
     db.commit()
     return user
