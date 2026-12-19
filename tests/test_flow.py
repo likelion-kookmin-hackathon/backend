@@ -233,3 +233,21 @@ def test_dashboard_urgent_under_24h(setup):
     setup.post("/plan")
     urgent = {a["title"]: a["urgent"] for a in setup.get("/dashboard").json()["assignments"]}
     assert urgent == {"내일 마감": True, "딱 24시간": False, "모레 마감": False}
+
+
+def test_assignment_returns_source_text(client):
+    """공지 원문은 과제 상세의 '과제 공지' 칸에 보여 주려고 응답에 함께 준다"""
+    notice = "운영체제 과제 제출 안내\n• 제출 기한: 12월 23일(수) 23:59"
+    r = client.post("/assignments", json={"title": "운영체제 보고서", "category": "report",
+                                          "due_at": "2026-12-23T23:59:00+09:00", "source_text": notice})
+    assert r.status_code == 201
+    aid = r.json()["assignment"]["id"]
+    assert r.json()["assignment"]["source_text"] == notice
+    assert client.get(f"/assignments/{aid}").json()["assignment"]["source_text"] == notice
+    listed = client.get("/assignments").json()
+    items = listed if isinstance(listed, list) else listed.get("assignments", [])
+    assert any(a.get("source_text") == notice for a in items)
+
+    # 공지 없이 등록하면 null
+    r2 = client.post("/assignments", json={"title": "x", "category": "etc", "due_at": "2026-12-23T23:59:00+09:00"})
+    assert r2.json()["assignment"]["source_text"] is None
