@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import models  # noqa: F401  (테이블 등록)
 from app.clock import now
 from app.config import get_settings
-from app.db import Base, SessionLocal, engine
+from app.db import SessionLocal, create_tables, engine
 from app.docs import API_DESCRIPTION, OPENAPI_TAGS, SWAGGER_UI_PARAMETERS
 from app.models import DEMO_USER_ID, User
 from app.routers import assignments, demo, fixed_events, me, plan
@@ -14,7 +14,7 @@ from app.routers import assignments, demo, fixed_events, me, plan
 
 def init_db(bind=engine, session_factory=SessionLocal) -> None:
     """해커톤용: 마이그레이션 도구 없이 테이블을 만들고 데모 사용자를 넣는다."""
-    Base.metadata.create_all(bind)
+    create_tables(bind)
     with session_factory() as db:
         if db.get(User, DEMO_USER_ID) is None:
             db.add(User(id=DEMO_USER_ID))

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, create_engine
+from sqlalchemy import DateTime, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
@@ -33,6 +33,21 @@ class KSTDateTime(TypeDecorator):
 
 class Base(DeclarativeBase):
     pass
+
+
+def create_tables(bind) -> None:
+    """테이블을 만들고, Postgres(Supabase)면 모든 테이블에 RLS를 켠다.
+
+    Supabase는 public 스키마의 테이블을 공개 Data API(REST)로 노출한다. RLS가 꺼져 있으면
+    공개 키(anon/publishable)만으로 누구나 우리 서버를 거치지 않고 읽고 쓸 수 있다.
+    RLS를 켜고 정책을 만들지 않으면 anon은 아무것도 못 한다. 서버가 쓰는 postgres 계정은
+    BYPASSRLS 권한이 있어 영향이 없다. 데모 초기화가 테이블을 다시 만들므로 만들 때마다 켠다.
+    """
+    Base.metadata.create_all(bind)
+    if bind.dialect.name == "postgresql":
+        with bind.begin() as conn:
+            for table in Base.metadata.sorted_tables:
+                conn.execute(text(f'ALTER TABLE "{table.name}" ENABLE ROW LEVEL SECURITY'))
 
 
 def normalize_url(url: str) -> str:
