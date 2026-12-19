@@ -33,3 +33,21 @@ def test_reset_token(client, demo_now, monkeypatch):
     assert client.post("/demo/reset").status_code == 403
     assert client.post("/demo/reset", headers={"X-Demo-Token": "wrong"}).status_code == 403
     assert client.post("/demo/reset", headers={"X-Demo-Token": "letmein"}).status_code == 200
+
+
+def test_reset_leaves_past_unchecked_block_for_recovery_demo(client, monkeypatch):
+    # 데모 시각을 저녁 작업 뒤(20:30)로 두면, 리셋 뒤 19:00 작업이 '체크 안 한 작업'으로 남는다
+    monkeypatch.setenv("DEMO_NOW", "2026-12-14T20:30:00")
+    get_settings.cache_clear()
+    client.post("/demo/reset")
+    dash = client.get("/dashboard").json()
+    unchecked = dash["unchecked_blocks"]
+    assert unchecked and unchecked[0]["end_at"] <= dash["now"]
+    # [못 했어요] → 실제로 1시간을 잃어도 다시 짜면 위험에서 벗어난다 (시연 핵심 장면)
+    p = client.post(f"/blocks/{unchecked[0]['id']}/missed").json()
+    before = {r["assignment_id"]: r["level"] for r in p["risk_before"]}
+    after = {r["assignment_id"]: r["level"] for r in p["risk_after"]}
+    aid = unchecked[0]["assignment_id"]
+    assert before[aid] == "danger" and after[aid] != "danger"
+    assert p["unscheduled"] == []
+    get_settings.cache_clear()
