@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./dev.db"
     # 데모용 현재 시각 고정. 예: 2026-12-15T21:00:00 (시간대 없으면 Asia/Seoul로 본다)
     demo_now: str | None = None
+    # POST /demo/reset 보호용 (선택). 두면 X-Demo-Token 헤더가 같아야 초기화된다
+    demo_reset_token: str | None = None
     # Anthropic SDK가 ANTHROPIC_API_KEY 환경변수를 직접 읽는다 (여기선 존재 여부만 참고)
     anthropic_api_key: str | None = None
     llm_model: str = "claude-opus-5-5"
