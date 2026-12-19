@@ -154,6 +154,7 @@ class MeOut(BaseModel):
 
     id: int
     name: str
+    major: str | None = None
     type_primary: str | None
     type_secondary: str | None
     preferred_time: str
@@ -164,9 +165,10 @@ class MeOut(BaseModel):
 
 
 class MeUpdate(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"examples": [{"preferred_time": "night", "chunk_minutes": 60, "daily_max_minutes": 240}]})
+    model_config = ConfigDict(json_schema_extra={"examples": [{"name": "민지", "major": "컴퓨터공학과", "daily_max_minutes": 180}]})
 
-    name: str | None = Field(default=None, min_length=1, max_length=50)
+    name: str | None = Field(default=None, min_length=1, max_length=50, description="닉네임")
+    major: str | None = Field(default=None, max_length=50, description="전공. 빈 문자열이면 지운다")
     preferred_time: Literal["morning", "afternoon", "night", "dawn"] | None = None
     chunk_minutes: Literal[30, 60, 90, 120] | None = None
     daily_max_minutes: int | None = Field(default=None, ge=60, le=600)

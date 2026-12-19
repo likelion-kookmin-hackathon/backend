@@ -65,7 +65,7 @@ docker stop remind-pg
 | 이름 | 설명 | 기본값 |
 | --- | --- | --- |
 | `DATABASE_URL` | DB 주소. Supabase가 주는 `postgresql://...`를 그대로 넣어도 된다 | `sqlite:///./dev.db` |
-| `DEMO_NOW` | 현재 시각 고정 (데모용) | 비움 = 실제 시각 |
+| `DEMO_NOW` | 데모 사용자(토큰 없는 요청)의 현재 시각 고정. 로그인 사용자는 항상 실제 시각 | 비움 = 실제 시각 |
 | `ANTHROPIC_API_KEY` | Claude API 키 | 비움 = 규칙 기반 |
 | `LLM_MODEL` | 사용할 모델 | `claude-opus-5-5` |
 | `LLM_MODE` | `live` / `cache_only` / `off` | `live` |
@@ -82,7 +82,8 @@ docker stop remind-pg
 - 서버는 `SUPABASE_URL`의 공개키(JWKS)로 서명·만료·대상을 검증하고, 처음 보는 계정이면 사용자를 자동으로 만든다 (`auth_accounts` 테이블)
 - **토큰이 없으면 데모 사용자(정하은)** 로 동작한다. 심사·시연은 로그인 없이 그대로 볼 수 있다. 토큰이 잘못되면 401
 - `POST /demo/reset`은 데모 사용자 데이터만 다시 채운다. 로그인한 사용자의 데이터는 지우지 않는다
-- 데모 모드(`DEMO_NOW`)에서는 로그인한 사용자도 같은 고정 시각을 쓴다
+- 시계는 사용자별이다: 데모 사용자는 `DEMO_NOW` 고정, 로그인 사용자는 실제 시각 (`app/clock.py`의 `RealClockMiddleware`)
+- 온보딩의 닉네임·전공·하루 작업 시간은 `PATCH /me`의 `name`·`major`·`daily_max_minutes`로 저장한다
 - 설정 순서: Google Cloud에서 OAuth 클라이언트(웹) 생성 → Supabase **Authentication → Sign In / Providers → Google**에 클라이언트 ID·비밀번호 입력 → Supabase **URL Configuration**에 프론트 주소 추가 → Render에 `SUPABASE_URL`
 
 ## 배포 (Render + Supabase)
@@ -108,7 +109,7 @@ docker stop remind-pg
 4. 확인: `https://<서비스 이름>.onrender.com/health`, Swagger는 `/docs`
 
 주의
-- 테이블은 서버가 시작할 때 자동으로 만든다 (마이그레이션 도구 없음). DB에 접속하지 못하면 서버가 뜨지 않으므로, 배포 실패 시 로그에서 `password authentication failed` 등을 먼저 본다
+- 테이블은 서버가 시작할 때 자동으로 만들고, 기존 테이블에 새로 생긴 nullable 컬럼도 자동으로 붙인다 (마이그레이션 도구 없음). DB에 접속하지 못하면 서버가 뜨지 않으므로, 배포 실패 시 로그에서 `password authentication failed` 등을 먼저 본다
 - 파이썬 버전은 `.python-version`(3.12)으로 고정한다
 - Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 다음 첫 요청은 깨어나는 데 약 1분 걸린다
 - 재배포·재시작하면 LLM 캐시(`.llm_cache/`)가 지워진다. 오프라인 재생(`cache_only`) 시연은 로컬 서버로 한다

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (테이블 등록)
-from app.clock import now
+from app.clock import RealClockMiddleware, now
 from app.config import get_settings
 from app.db import SessionLocal, create_tables, engine, sync_id_sequences
 from app.docs import API_DESCRIPTION, OPENAPI_TAGS, SWAGGER_UI_PARAMETERS
@@ -44,6 +44,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RealClockMiddleware)  # 요청마다 데모 시계(DEMO_NOW)/실제 시계를 정한다
 app.include_router(me.router)
 app.include_router(fixed_events.router)
 app.include_router(assignments.router)

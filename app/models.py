@@ -16,6 +16,7 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(50), default="사용자")
+    major: Mapped[str | None] = mapped_column(String(50))  # 전공 (선택)
     type_primary: Mapped[str | None] = mapped_column(String(20))
     type_secondary: Mapped[str | None] = mapped_column(String(20))
     preferred_time: Mapped[str] = mapped_column(String(10), default="night")
