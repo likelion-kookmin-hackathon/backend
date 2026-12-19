@@ -6,10 +6,12 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.clock import sunday_based_dow
+from app.clock import now, sunday_based_dow
 from app.db import get_db
-from app.models import DEMO_USER_ID, FixedEvent
+from app.models import DEMO_USER_ID, Assignment, FixedEvent
 from app.schemas import FixedEventCreate, FixedEventMutation, FixedEventOut, FixedEventUpdate
+from app.services.planning import make_proposal
+from app.services.profile import get_user
 
 router = APIRouter(prefix="/fixed-events", tags=["시간표"])
 
@@ -42,6 +44,18 @@ def overlap_warnings(db: Session, ev: FixedEvent) -> list[str]:
     return out
 
 
+def _proposal(db: Session, ev: FixedEvent) -> dict | None:
+    """진행 중인 과제가 있으면 바뀐 시간표로 복구 계획을 제안한다 (⑤ 트리거: 새 고정 일정)."""
+    current = now()
+    active = db.scalar(select(Assignment.id).where(
+        Assignment.user_id == DEMO_USER_ID, Assignment.status == "active",
+        Assignment.due_at > current).limit(1))
+    if active is None:
+        return None
+    return make_proposal(db, get_user(db), current,
+                         meta={"trigger": "fixed_event", "fixed_event_id": ev.id})
+
+
 def _get_or_404(db: Session, event_id: int) -> FixedEvent:
     ev = db.get(FixedEvent, event_id)
     if ev is None or ev.user_id != DEMO_USER_ID:
@@ -64,7 +78,8 @@ def create_event(body: FixedEventCreate, db: Session = Depends(get_db)):
     ev = FixedEvent(user_id=DEMO_USER_ID, **body.model_dump())
     db.add(ev)
     db.commit()
-    return FixedEventMutation(event=ev, warnings=overlap_warnings(db, ev))
+    return FixedEventMutation(event=ev, warnings=overlap_warnings(db, ev),
+                              proposal=_proposal(db, ev))
 
 
 @router.patch("/{event_id}", response_model=FixedEventMutation)
@@ -83,7 +98,8 @@ def update_event(event_id: int, body: FixedEventUpdate, db: Session = Depends(ge
     for k, v in checked.model_dump().items():
         setattr(ev, k, v)
     db.commit()
-    return FixedEventMutation(event=ev, warnings=overlap_warnings(db, ev))
+    return FixedEventMutation(event=ev, warnings=overlap_warnings(db, ev),
+                              proposal=_proposal(db, ev))
 
 
 @router.delete("/{event_id}", status_code=204)
