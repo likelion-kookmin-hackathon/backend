@@ -50,18 +50,50 @@ uv run pytest -q
 ```
 
 메모리 SQLite와 `LLM_MODE=off`로 돌아가므로 DB 접속·API 키 없이 실행된다. PR마다 GitHub Actions에서 자동으로 돈다.
+어떤 테스트도 실제 Claude API를 부르지 못하게 막혀 있다.
+
+배포 DB와 같은 Postgres에서 돌려 보려면:
+
+```bash
+docker run -d --rm --name remind-pg -e POSTGRES_PASSWORD=localtest -e POSTGRES_DB=remind -p 55432:5432 postgres:17-alpine
+TEST_DATABASE_URL=postgresql://postgres:localtest@localhost:55432/remind uv run pytest -q
+docker stop remind-pg
+```
 
 ## 환경변수
 
 | 이름 | 설명 | 기본값 |
 | --- | --- | --- |
-| `DATABASE_URL` | SQLAlchemy 접속 주소. Supabase는 `postgresql+psycopg://...` | `sqlite:///./dev.db` |
+| `DATABASE_URL` | DB 주소. Supabase가 주는 `postgresql://...`를 그대로 넣어도 된다 | `sqlite:///./dev.db` |
 | `DEMO_NOW` | 현재 시각 고정 (데모용) | 비움 = 실제 시각 |
 | `ANTHROPIC_API_KEY` | Claude API 키 | 비움 = 규칙 기반 |
 | `LLM_MODEL` | 사용할 모델 | `claude-opus-5-5` |
 | `LLM_MODE` | `live` / `cache_only` / `off` | `live` |
 | `LLM_CACHE_DIR` | LLM 응답 캐시 폴더 | `.llm_cache` |
 | `CORS_ORIGINS` | 허용할 프론트 주소 (쉼표 구분) | `http://localhost:3000` |
+| `CORS_ORIGIN_REGEX` | 주소가 바뀌는 미리보기 배포용 정규식 (예: `https://.*\.vercel\.app`) | 비움 |
+
+## 배포 (Render + Supabase)
+
+설정은 `render.yaml`(Render Blueprint)에 있다. main에 머지되면 자동 배포된다.
+
+1. **Supabase**: 새 프로젝트(리전 Seoul) → 상단 **Connect** → **Session pooler** 주소 복사
+   - Direct connection(`db.xxx.supabase.co`)은 IPv6 전용이라 Render에서 접속되지 않는다
+2. **Render**: **New → Blueprint** → 이 레포 선택 → 값 입력
+   - `DATABASE_URL`: 1의 주소 (비밀번호 자리 `[YOUR-PASSWORD]`를 실제 값으로)
+   - `ANTHROPIC_API_KEY`: Claude Console에서 만든 키
+   - `CORS_ORIGINS`: 프론트 주소 (예: `http://localhost:3000,https://remind.vercel.app`)
+3. **데모 데이터** (내 PC에서 한 번): `.env`의 `DATABASE_URL`을 Supabase 주소로 바꾸고
+   ```bash
+   DEMO_NOW=2026-12-14T18:00:00 uv run python -m app.seed --yes   # 배포 DB를 비우고 다시 채운다
+   ```
+4. 확인: `https://<서비스 이름>.onrender.com/health`, Swagger는 `/docs`
+
+주의
+- 테이블은 서버가 시작할 때 자동으로 만든다 (마이그레이션 도구 없음)
+- Render 무료 서버는 15분 동안 요청이 없으면 잠들고, 다음 첫 요청은 깨어나는 데 약 1분 걸린다
+- 재배포·재시작하면 LLM 캐시(`.llm_cache/`)가 지워진다. 오프라인 재생(`cache_only`) 시연은 로컬 서버로 한다
+- `LLM_MODE`는 Render 대시보드 Environment에서 바꾼다. 프론트 연동 중엔 `off`, AI 화면 확인·리허설 땐 `live`
 
 ## API 한눈에 보기
 

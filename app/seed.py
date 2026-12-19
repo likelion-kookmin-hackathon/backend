@@ -8,6 +8,7 @@
 - 지난 2~3주 가상 작업 기록 → 코딩 k≈1.6, 보고서 k≈1.2 (리포트 카드용)
 """
 
+import sys
 from datetime import date, datetime, time, timedelta
 
 from app.clock import KST, now
@@ -122,7 +123,14 @@ def seed(db) -> None:
     db.commit()
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if engine.dialect.name != "sqlite" and "--yes" not in argv:
+        # 배포 DB(Supabase 등)를 실수로 초기화하지 않도록 명시적으로 확인받는다
+        raise SystemExit(
+            f"{engine.dialect.name} DB의 모든 데이터를 지우고 데모 데이터로 다시 채웁니다.\n"
+            "계속하려면 --yes 를 붙여 다시 실행하세요: uv run python -m app.seed --yes"
+        )
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as db:

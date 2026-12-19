@@ -35,13 +35,30 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_url(url: str) -> str:
+    """Supabase·Render가 주는 postgres(ql):// 주소를 우리가 설치한 psycopg 3 드라이버로 바꾼다.
+
+    드라이버를 적지 않으면 SQLAlchemy는 설치되지 않은 psycopg2를 찾다가 실패한다.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def make_engine(url: str):
+    url = normalize_url(url)
     if url in ("sqlite://", "sqlite:///:memory:"):
         # 테스트용 메모리 DB: 연결 하나를 공유해야 테이블이 사라지지 않는다
         return create_engine(
             url, connect_args={"check_same_thread": False}, poolclass=StaticPool
         )
-    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    if url.startswith("sqlite"):
+        connect_args = {"check_same_thread": False}
+    else:
+        # Supabase 풀러(특히 Transaction 모드 6543)는 prepared statement를 지원하지 않는다.
+        # psycopg 3는 같은 쿼리를 5번 넘게 실행하면 자동으로 prepare하므로 꺼 둔다
+        connect_args = {"prepare_threshold": None}
     return create_engine(url, connect_args=connect_args, pool_pre_ping=True)
 
 

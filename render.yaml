@@ -1,0 +1,27 @@
+# Render Blueprint: 대시보드 New → Blueprint → 이 레포를 고르면 아래 설정으로 서버가 만들어진다.
+# sync: false 항목은 처음 만들 때 대시보드에서 값을 직접 입력한다 (레포에 비밀값을 두지 않는다).
+services:
+  - type: web
+    name: remind-backend
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true            # main에 머지되면 자동 배포
+    # Render 기본 파이썬을 쓴다 (uv가 홈 폴더에 따로 받은 파이썬은 실행 환경에 없을 수 있음)
+    buildCommand: pip install uv && UV_PYTHON_DOWNLOADS=never uv sync --locked --no-dev
+    startCommand: .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL       # Supabase Session pooler 주소
+        sync: false
+      - key: ANTHROPIC_API_KEY  # Claude Console에서 만든 API 키
+        sync: false
+      - key: CORS_ORIGINS       # 프론트 주소, 쉼표로 여러 개
+        sync: false
+      - key: CORS_ORIGIN_REGEX  # 선택. 예: https://.*\.vercel\.app
+        sync: false
+      - key: DEMO_NOW           # 시드 데이터와 맞춘 데모 기준 시각
+        value: "2026-12-14T18:00:00"
+      - key: LLM_MODE           # 프론트 연동 중엔 off(크레딧 0), AI 화면 확인·리허설 땐 live
+        value: "off"
