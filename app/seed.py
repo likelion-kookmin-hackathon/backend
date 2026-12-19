@@ -27,8 +27,10 @@ from app.models import (
     UserK,
     WorkLog,
 )
-from app.services.planning import run_and_save
+from app.services.planning import plan_view, run_and_save
 from app.services.shapes import sync_shape_tasks
+
+PLAN_HEAD_START = timedelta(minutes=90)  # 리셋 계획을 데모 시각보다 이만큼 앞에서 짠다
 
 SURVEY = {"q1_start": "week_before", "q2_keep_plan": "half", "q3_revise": "yes",
           "q4_time": "night", "q5_focus": 60}
@@ -164,7 +166,11 @@ def reset_demo() -> dict:
         seed(db)
         sync_id_sequences(engine)
         user = db.get(User, DEMO_USER_ID)
-        return run_and_save(db, user, now())
+        # 데모 시각보다 조금 앞에서 계획을 짠다. 그 사이에 끝난 블록이 '체크 안 한 작업'으로 남아
+        # 시연에서 [못 했어요] → 복구 제안을 실제로 시간이 지난 상황으로 보여 줄 수 있다
+        current = now()
+        run_and_save(db, user, current - PLAN_HEAD_START)
+        return plan_view(db, user, current)
 
 
 def main(argv: list[str] | None = None) -> None:
