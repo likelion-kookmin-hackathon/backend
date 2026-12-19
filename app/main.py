@@ -7,6 +7,7 @@ from app import models  # noqa: F401  (테이블 등록)
 from app.clock import now
 from app.config import get_settings
 from app.db import Base, SessionLocal, engine
+from app.docs import API_DESCRIPTION, OPENAPI_TAGS, SWAGGER_UI_PARAMETERS
 from app.models import DEMO_USER_ID, User
 from app.routers import assignments, fixed_events, me, plan
 
@@ -28,8 +29,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Re:mind API",
-    description="계획이 틀어져도 마감은 지켜주는, 대학생 과제 전용 AI 마감 내비게이션",
+    summary="계획이 틀어져도 마감은 지켜주는, 대학생 과제 전용 AI 마감 내비게이션",
+    description=API_DESCRIPTION,
     version="0.1.0",
+    openapi_tags=OPENAPI_TAGS,
+    swagger_ui_parameters=SWAGGER_UI_PARAMETERS,
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -44,6 +48,6 @@ app.include_router(assignments.router)
 app.include_router(plan.router)
 
 
-@app.get("/health", tags=["기타"])
+@app.get("/health", tags=["기타"], summary="서버 상태·현재 시각")
 def health():
     return {"service": "Re:mind", "status": "ok", "now": now().isoformat()}

@@ -13,7 +13,7 @@ from app.schemas import FixedEventCreate, FixedEventMutation, FixedEventOut, Fix
 from app.services.planning import make_proposal
 from app.services.profile import get_user
 
-router = APIRouter(prefix="/fixed-events", tags=["시간표"])
+router = APIRouter(prefix="/fixed-events", tags=["2. 시간표"])
 
 DOW_KO = "일월화수목금토"
 
@@ -63,8 +63,9 @@ def _get_or_404(db: Session, event_id: int) -> FixedEvent:
     return ev
 
 
-@router.get("", response_model=list[FixedEventOut])
+@router.get("", response_model=list[FixedEventOut], summary="시간표 목록")
 def list_events(db: Session = Depends(get_db)):
+    """FullCalendar 변환: 매주 반복은 `{daysOfWeek: [day_of_week], startTime, endTime}`, 하루짜리는 `{start: date+'T'+start_time, end: date+'T'+end_time}`."""
     return db.scalars(
         select(FixedEvent)
         .where(FixedEvent.user_id == DEMO_USER_ID)
@@ -73,8 +74,13 @@ def list_events(db: Session = Depends(get_db)):
     ).all()
 
 
-@router.post("", response_model=FixedEventMutation, status_code=201)
+@router.post("", response_model=FixedEventMutation, status_code=201, summary="시간표 일정 추가")
 def create_event(body: FixedEventCreate, db: Session = Depends(get_db)):
+    """`day_of_week`(매주 반복)와 `date`(하루만) 중 하나는 필수. 자정을 넘는 일정은 지원하지 않는다.
+
+    - 겹쳐도 저장되고 `warnings`로 알려 준다 (토스트)
+    - 진행 중인 과제가 있으면 바뀐 시간표 기준 **복구 제안**이 `proposal`에 온다 → 비교 화면 → `POST /plan/accept`
+    """
     ev = FixedEvent(user_id=DEMO_USER_ID, **body.model_dump())
     db.add(ev)
     db.commit()
@@ -82,8 +88,9 @@ def create_event(body: FixedEventCreate, db: Session = Depends(get_db)):
                               proposal=_proposal(db, ev))
 
 
-@router.patch("/{event_id}", response_model=FixedEventMutation)
+@router.patch("/{event_id}", response_model=FixedEventMutation, summary="시간표 일정 수정")
 def update_event(event_id: int, body: FixedEventUpdate, db: Session = Depends(get_db)):
+    """바꿀 필드만 보낸다. `{"day_of_week": 4}`만 보내면 하루짜리가 매주 반복으로 바뀐다. 응답 형식은 추가와 같다."""
     ev = _get_or_404(db, event_id)
     merged = FixedEventOut.model_validate(ev).model_dump(exclude={"id"})
     changes = body.model_dump(exclude_unset=True)
@@ -102,8 +109,9 @@ def update_event(event_id: int, body: FixedEventUpdate, db: Session = Depends(ge
                               proposal=_proposal(db, ev))
 
 
-@router.delete("/{event_id}", status_code=204)
+@router.delete("/{event_id}", status_code=204, summary="시간표 일정 삭제")
 def delete_event(event_id: int, db: Session = Depends(get_db)):
+    """204, 본문 없음."""
     db.delete(_get_or_404(db, event_id))
     db.commit()
     return Response(status_code=204)

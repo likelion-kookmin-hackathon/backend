@@ -14,6 +14,8 @@ def _check_event(start_time: time, end_time: time, day_of_week: int | None, d: d
 
 
 class FixedEventCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"title": "운영체제", "kind": "class", "day_of_week": 2, "start_time": "10:00", "end_time": "11:30"}]})
+
     title: str = Field(min_length=1, max_length=50)
     kind: FixedKind
     day_of_week: int | None = Field(default=None, ge=0, le=6, description="0=일 … 6=토")
@@ -30,6 +32,8 @@ class FixedEventCreate(BaseModel):
 
 
 class FixedEventUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"start_time": "13:00", "end_time": "14:30"}]})
+
     """보낸 필드만 바뀐다. 합친 결과를 FixedEventCreate 규칙으로 다시 검사한다."""
 
     title: str | None = Field(default=None, min_length=1, max_length=50)
@@ -120,6 +124,8 @@ class ProposalOut(BaseModel):
 # ------------------------------------------------------------------ 사용자·설문
 
 class SurveyIn(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"q1_start": "week_before", "q2_keep_plan": "half", "q3_revise": "yes", "q4_time": "night", "q5_focus": 60}]})
+
     q1_start: Literal["immediately", "week_before", "day_before", "same_day"]
     q2_keep_plan: Literal["mostly", "half", "rarely"]
     q3_revise: Literal["yes", "sometimes", "no"]
@@ -158,6 +164,8 @@ class MeOut(BaseModel):
 
 
 class MeUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"preferred_time": "night", "chunk_minutes": 60, "daily_max_minutes": 240}]})
+
     name: str | None = Field(default=None, min_length=1, max_length=50)
     preferred_time: Literal["morning", "afternoon", "night", "dawn"] | None = None
     chunk_minutes: Literal[30, 60, 90, 120] | None = None
@@ -169,6 +177,8 @@ class MeUpdate(BaseModel):
 # ------------------------------------------------------------------ 과제·작업
 
 class ParseIn(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"text": "[운영체제] 3차 과제 안내\n프로세스 스케줄링 알고리즘(FCFS, SJF, RR)을 비교하는 보고서를 작성하세요.\n- 분량: A4 3~4장, 참고문헌 3개 이상\n- 제출: 다음 주 금요일 자정까지 LMS 업로드", "posted_at": "2026-12-14"}]})
+
     text: str = Field(min_length=1, max_length=20000)
     posted_at: date_type | None = None
 
@@ -183,6 +193,8 @@ class ParseOut(BaseModel):
 
 
 class AssignmentCreate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"title": "운영체제 보고서", "category": "report", "due_at": "2026-12-25T23:59:00+09:00", "description": "FCFS·SJF·RR 비교 보고서, A4 3~4장"}]})
+
     title: str = Field(min_length=1, max_length=100)
     category: Category
     due_at: datetime
@@ -192,6 +204,8 @@ class AssignmentCreate(BaseModel):
 
 
 class AssignmentUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"distribution_mode": "midterm"}]})
+
     title: str | None = Field(default=None, min_length=1, max_length=100)
     category: Category | None = None
     due_at: datetime | None = None
@@ -215,6 +229,8 @@ class TaskOut(BaseModel):
 
 
 class TaskUpdate(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"est_minutes": 90}]})
+
     title: str | None = Field(default=None, min_length=1, max_length=100)
     est_minutes: int | None = Field(default=None, ge=15, le=600, multiple_of=15)
     required: bool | None = None
@@ -260,6 +276,8 @@ class EmergencyOut(BaseModel):
 # ------------------------------------------------------------------ 실행·피드백
 
 class DoneIn(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"actual_minutes": 70, "task_completed": True}]})
+
     actual_minutes: int | None = Field(default=None, ge=1, le=1440)
     task_completed: bool | None = None
 
@@ -278,10 +296,14 @@ class DoneOut(BaseModel):
 
 
 class AcceptIn(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"proposal_id": 1}]})
+
     proposal_id: int
 
 
 class FeedbackIn(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"assignment_id": 1, "feedback": "tight"}]})
+
     assignment_id: int
     feedback: Literal["tight", "ok", "loose"]
 
