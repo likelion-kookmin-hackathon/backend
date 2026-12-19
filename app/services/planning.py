@@ -1,6 +1,8 @@
 """DB ↔ 스케줄러 연결: 입력 만들기, 계획 저장, 현재 위험도, 복구 제안 (SPEC ③④⑤)."""
 
+import json
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -8,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.clock import sunday_based_dow
+from app.config import get_settings
 from app.llm.features import risk_reason
 from app.models import Assignment, FixedEvent, PlanProposal, ScheduledBlock, Task, User
 from app.scheduler.availability import SLOT, ceil_to_slot, free_slots
@@ -201,7 +204,7 @@ def risks(db: Session, ctx: Context, result: PlanResult, with_reason: bool = Tru
     out = []
     for spec in ctx.specs:
         r = assess(spec, result, ctx.now, prefs)
-        d = {
+        out.append({
             "assignment_id": r.assignment_id,
             "level": r.level,
             "ratio": r.ratio,
@@ -210,18 +213,54 @@ def risks(db: Session, ctx: Context, result: PlanResult, with_reason: bool = Tru
             "spare_minutes": r.spare_minutes,
             "unscheduled_minutes": r.unscheduled_minutes,
             "reason": None,
-        }
-        if with_reason:
-            a = ctx.assignments[spec.id]
-            missed = db.scalar(
-                select(ScheduledBlock.id).join(Task, ScheduledBlock.task_id == Task.id)
-                .where(Task.assignment_id == a.id, ScheduledBlock.status == "missed")
-                .limit(1)
-            )
-            d["reason"] = risk_reason(a.title, d, _busy_descriptions(ctx, a.due_at),
-                                      1 if missed else 0, use_llm)
-        out.append(d)
+        })
+    if with_reason:
+        fill_reasons(db, [(ctx, d) for d in out], use_llm)
     return out
+
+
+REASON_WORKERS = 6  # 동시에 보내는 LLM 요청 수 상한 (API 요청 한도 보호)
+
+
+def fill_reasons(db: Session, pairs: list[tuple[Context, dict]], use_llm: bool = True) -> None:
+    """위험 이유 문장을 채운다. LLM 호출은 동시에 보낸다.
+
+    LLM 호출은 대부분 응답을 기다리는 시간이라, 하나씩 보내면 대기 시간이 쌓이고
+    (호출 6개 × 약 3초 = 약 20초) 동시에 보내면 가장 느린 호출 하나만큼만 기다린다.
+    - DB 세션은 스레드 간에 나눠 쓰면 안 되므로, DB 조회는 여기서 먼저 끝내고
+      스레드에는 문자열·숫자만 넘긴다
+    - 입력이 같은 요청(복구 전후로 숫자가 안 바뀐 과제)은 한 번만 보낸다.
+      동시에 보내면 둘 다 캐시에 없어 같은 요청이 두 번 나가기 때문이다
+    """
+    jobs: dict[str, tuple] = {}
+    keys: list[str] = []
+    for ctx, d in pairs:
+        a = ctx.assignments[d["assignment_id"]]
+        missed = db.scalar(
+            select(ScheduledBlock.id).join(Task, ScheduledBlock.task_id == Task.id)
+            .where(Task.assignment_id == a.id, ScheduledBlock.status == "missed")
+            .limit(1)
+        )
+        job = (a.title, {k: v for k, v in d.items() if k != "reason"},
+               _busy_descriptions(ctx, a.due_at), 1 if missed else 0)
+        key = json.dumps(job, ensure_ascii=False, sort_keys=True, default=str)
+        jobs.setdefault(key, job)
+        keys.append(key)
+    if not jobs:
+        return
+
+    def run(job: tuple) -> str:
+        title, risk, busy, missed_count = job
+        return risk_reason(title, risk, busy, missed_count, use_llm)
+
+    unique = list(jobs)
+    if use_llm and get_settings().llm_mode != "off" and len(unique) > 1:
+        with ThreadPoolExecutor(max_workers=min(REASON_WORKERS, len(unique))) as pool:
+            results = dict(zip(unique, pool.map(run, (jobs[k] for k in unique))))
+    else:
+        results = {k: run(jobs[k]) for k in unique}
+    for (_, d), key in zip(pairs, keys):
+        d["reason"] = results[key]
 
 
 # ------------------------------------------------------------------ 직렬화
@@ -292,11 +331,13 @@ def plan_view(db: Session, user: User, now: datetime, use_llm: bool = True) -> d
 def make_proposal(db: Session, user: User, now: datetime, meta: dict | None = None,
                   overrides: Overrides | None = None) -> dict:
     before_ctx = build_context(db, user, now)
-    risk_before = risks(db, before_ctx, current_result(db, before_ctx))
+    risk_before = risks(db, before_ctx, current_result(db, before_ctx), with_reason=False)
 
     after_ctx = build_context(db, user, now, overrides)
     result = plan(now, after_ctx.specs, after_ctx.fixed, prefs_of(user))
-    risk_after = risks(db, after_ctx, result)
+    risk_after = risks(db, after_ctx, result, with_reason=False)
+    # 복구 전후 이유 문장을 한 번에 모아 동시에 만든다
+    fill_reasons(db, [(before_ctx, d) for d in risk_before] + [(after_ctx, d) for d in risk_after])
 
     # 변경점: 작업별로 이전 배치와 새 배치 비교
     old: dict[int, list[str]] = defaultdict(list)

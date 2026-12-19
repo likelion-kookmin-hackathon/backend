@@ -29,3 +29,15 @@ def demo_now(monkeypatch):
     get_settings.cache_clear()
     yield DEMO_NOW
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def block_real_llm(monkeypatch):
+    """어떤 테스트도 실제 Claude API를 부르지 못하게 막는다 (크레딧·CI 보호).
+
+    LLM_MODE를 live로 바꾸는 테스트가 있어도, 클라이언트를 만드는 순간 실패한다.
+    """
+    def no_network(*args, **kwargs):
+        raise AssertionError("테스트에서 실제 LLM API를 호출하면 안 돼요")
+
+    monkeypatch.setattr("app.llm.client._get_client", no_network)
