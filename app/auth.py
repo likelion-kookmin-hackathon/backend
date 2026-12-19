@@ -117,6 +117,11 @@ def user_for_claims(db: Session, claims: dict) -> User:
                 raise
         else:
             return user
+    if account.user_id != DEMO_USER_ID and _is_demo_account(claims):
+        # 일반 사용자로 먼저 연결됐다가 나중에 DEMO_ACCOUNT_EMAIL을 이 이메일로 맞춘 경우: 데모 사용자로 다시 잇는다
+        db.execute(delete(AuthAccount).where(AuthAccount.user_id == DEMO_USER_ID, AuthAccount.sub != sub))
+        account.user_id = DEMO_USER_ID
+        db.commit()
     return db.get(User, account.user_id)
 
 

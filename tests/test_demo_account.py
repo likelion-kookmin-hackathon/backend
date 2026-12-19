@@ -67,3 +67,19 @@ def test_reset_then_login_again(client, demo_account):
 def test_without_setting_email_creates_normal_user(client, auth_env):
     me = client.get("/me", headers=demo_login()).json()
     assert me["id"] != client.get("/me").json()["id"]
+
+
+def test_account_linked_before_email_set_relinks_to_demo(client, monkeypatch, auth_env, demo_now):
+    # DEMO_ACCOUNT_EMAIL이 다른 값일 때 먼저 로그인 → 일반 사용자로 연결
+    monkeypatch.setenv("DEMO_ACCOUNT_EMAIL", "other@example.com")
+    get_settings.cache_clear()
+    reset_demo()
+    first = client.get("/me", headers=demo_login("early")).json()
+    assert first["name"] != "정하은"
+    # 나중에 이메일을 맞추면 같은 계정(sub)도 데모 사용자로 다시 연결된다
+    monkeypatch.setenv("DEMO_ACCOUNT_EMAIL", DEMO_EMAIL)
+    get_settings.cache_clear()
+    me = client.get("/me", headers=demo_login("early")).json()
+    assert me["name"] == "정하은"
+    assert client.get("/dashboard", headers=demo_login("early")).json()["now"].startswith("2026-12-14T18:00")
+    get_settings.cache_clear()
