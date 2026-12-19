@@ -12,11 +12,15 @@ import sys
 from datetime import date, datetime, time, timedelta
 
 from app.clock import KST, now
-from app.db import Base, SessionLocal, create_tables, engine
+from sqlalchemy import delete, select
+
+from app.db import Base, SessionLocal, create_tables, engine, sync_id_sequences
 from app.models import (
     DEMO_USER_ID,
     Assignment,
+    AuthAccount,
     FixedEvent,
+    PlanProposal,
     ScheduledBlock,
     Task,
     User,
@@ -123,16 +127,41 @@ def seed(db) -> None:
     db.commit()
 
 
-def reset_demo() -> dict:
-    """모든 테이블을 지우고 데모 데이터로 다시 채운 뒤 계획까지 저장한다 (CLI·POST /demo/reset 공용).
+def clear_user(db, user_id: int) -> None:
+    """한 사용자의 데이터만 지운다 (사용자 행 포함). 자식 테이블부터 지운다."""
+    assignment_ids = select(Assignment.id).where(Assignment.user_id == user_id)
+    task_ids = select(Task.id).where(Task.assignment_id.in_(assignment_ids))
+    db.execute(delete(PlanProposal).where(PlanProposal.user_id == user_id))
+    db.execute(delete(WorkLog).where(WorkLog.task_id.in_(task_ids)))
+    db.execute(delete(ScheduledBlock).where(ScheduledBlock.task_id.in_(task_ids)))
+    db.execute(delete(Task).where(Task.assignment_id.in_(assignment_ids)))
+    db.execute(delete(Assignment).where(Assignment.user_id == user_id))
+    db.execute(delete(FixedEvent).where(FixedEvent.user_id == user_id))
+    db.execute(delete(UserK).where(UserK.user_id == user_id))
+    db.execute(delete(AuthAccount).where(AuthAccount.user_id == user_id))
+    db.execute(delete(User).where(User.id == user_id))
+    db.commit()
 
-    테이블을 다시 만들기 때문에 id가 1부터 다시 시작해, 시연 대본의 블록 번호가 매번 같다.
+
+def reset_demo() -> dict:
+    """데모 사용자를 시드 상태로 되돌리고 계획까지 저장한다 (CLI·POST /demo/reset 공용).
+
+    - 로그인한 사용자가 없으면 테이블을 통째로 다시 만든다. id가 1부터 다시 시작해 블록 번호가 매번 같다
+    - 로그인한 사용자가 있으면 그 데이터는 두고 데모 사용자 데이터만 지운다. 이때 블록 번호는 이어진다
     호출하는 쪽은 DB 세션을 열어 둔 채로 부르면 안 된다 (Postgres는 열린 트랜잭션이 있으면 DROP이 기다린다).
     """
-    Base.metadata.drop_all(engine)
     create_tables(engine)
     with SessionLocal() as db:
+        has_logins = db.scalar(select(AuthAccount.sub).limit(1)) is not None
+    if has_logins:
+        with SessionLocal() as db:
+            clear_user(db, DEMO_USER_ID)
+    else:
+        Base.metadata.drop_all(engine)
+        create_tables(engine)
+    with SessionLocal() as db:
         seed(db)
+        sync_id_sequences(engine)
         user = db.get(User, DEMO_USER_ID)
         return run_and_save(db, user, now())
 

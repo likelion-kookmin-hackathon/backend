@@ -26,6 +26,17 @@ class User(Base):
     daily_max_minutes: Mapped[int] = mapped_column(Integer, default=240)
 
 
+class AuthAccount(Base):
+    """로그인 계정(Supabase Auth 사용자) → 우리 사용자 연결. 처음 로그인할 때 만든다."""
+
+    __tablename__ = "auth_accounts"
+
+    sub: Mapped[str] = mapped_column(String(64), primary_key=True)  # Supabase 사용자 UUID
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True)
+    email: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(KSTDateTime, default=now)
+
+
 class FixedEvent(Base):
     __tablename__ = "fixed_events"
 

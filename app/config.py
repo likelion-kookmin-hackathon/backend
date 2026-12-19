@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
     # 주소가 매번 바뀌는 미리보기 배포용 정규식. 예: https://.*\\.vercel\\.app
     cors_origin_regex: str | None = None
+    # 구글 로그인 (Supabase Auth). 예: https://abcd1234.supabase.co
+    # 이 주소의 JWKS(공개키)로 프론트가 보낸 access token을 검증한다
+    supabase_url: str | None = None
+    # 예전 방식(HS256) 프로젝트일 때만: Supabase 대시보드의 Legacy JWT Secret
+    supabase_jwt_secret: str | None = None
+    # true면 토큰 없는 요청을 401로 막는다. false(기본)면 토큰 없는 요청은 데모 사용자로 본다
+    auth_required: bool = False
 
 
 @lru_cache

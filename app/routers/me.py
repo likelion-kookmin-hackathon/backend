@@ -3,24 +3,25 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.auth import current_user
 from app.db import get_db
 from app.llm.features import TYPE_KO, type_explanation
 from app.schemas import MeOut, MeUpdate, SurveyIn, SurveyOut
-from app.services.profile import MODES, TYPE_TO_MODE, classify, get_user
+from app.models import User
+from app.services.profile import MODES, TYPE_TO_MODE, classify
 
 router = APIRouter(tags=["1. 사용자·설문"])
 
 
 @router.get("/me", response_model=MeOut, summary="내 설정 조회")
-def get_me(db: Session = Depends(get_db)):
+def get_me(db: Session = Depends(get_db), user: User = Depends(current_user)):
     """성향 유형, 선호 시간대, 집중 단위, 하루 최대 작업량, 수면 시간."""
-    return get_user(db)
+    return user
 
 
 @router.patch("/me", response_model=MeOut, summary="내 설정 변경")
-def update_me(body: MeUpdate, db: Session = Depends(get_db)):
+def update_me(body: MeUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)):
     """바꿀 필드만 보낸다. 바꾼 뒤 일정에 반영하려면 `POST /plan/propose`(미리보기) 또는 `POST /plan`."""
-    user = get_user(db)
     for k, v in body.model_dump(exclude_unset=True).items():
         if v is not None:
             setattr(user, k, v)
@@ -29,9 +30,8 @@ def update_me(body: MeUpdate, db: Session = Depends(get_db)):
 
 
 @router.post("/survey", response_model=SurveyOut, summary="온보딩 설문 제출")
-def submit_survey(body: SurveyIn, db: Session = Depends(get_db)):
+def submit_survey(body: SurveyIn, db: Session = Depends(get_db), user: User = Depends(current_user)):
     """5문항 답으로 성향 유형과 기본 분배 방식을 정한다. 결과 화면에는 `type_label`, `settings.distribution_label`, `explanation`을 쓴다."""
-    user = get_user(db)
     answers = body.model_dump()
     primary, secondary, _ = classify(answers)
     user.survey_answers = answers
