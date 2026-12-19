@@ -25,6 +25,20 @@ def fmt_minutes(m: int) -> str:
     return f"{h}시간" if h else f"{mm}분"
 
 
+_BIG_MINUTES = re.compile(r"(?<!\d)(?<!시간)(?<!시간 )(\d{2,})\s*분")
+
+
+def humanize_minutes(text: str) -> str:
+    """문장에 남은 60분 이상의 "N분"을 "N시간 M분"으로 바꾼다 (LLM 출력 안전장치).
+
+    "1시간 30분"의 "30분"처럼 이미 시간 뒤에 붙은 분은 건드리지 않는다.
+    """
+    def repl(m: re.Match) -> str:
+        n = int(m.group(1))
+        return fmt_minutes(n) if n >= 60 else m.group(0)
+    return _BIG_MINUTES.sub(repl, text)
+
+
 # ---------------------------------------------------------------- ⑧ 공지 추출
 
 class NoticeOut(BaseModel):
@@ -288,7 +302,8 @@ RISK_SYSTEM = """너는 과제 마감 위험도를 대학생에게 한 문장으
 - 주어진 숫자와 일정만 근거로 쓴다. 없는 사실을 지어내지 않는다
 - 60자 이내, 존댓말(~해요), 원인과 부족한 시간을 구체적으로 (예: "수요일 알바 때문에 초안 시간이 3시간 부족해요")
 - 위험도가 safe면 안심시키는 문장, caution이면 주의, danger면 무엇이 부족한지
-- danger인데 '남는 빈 시간'이 '배정 못 한 시간'보다 크면, 시간이 모자란 게 아니라 못 한 작업이 아직 다시 배치되지 않은 상태다. 복구 계획 확인을 권한다"""
+- 시간은 주어진 "N시간 M분" 표기를 그대로 쓴다. "630분"처럼 분 숫자로 바꾸지 않는다
+- danger이고 '다시 배치할 시간 있음'이 true면, 시간이 모자란 게 아니라 못 한 작업이 아직 다시 배치되지 않은 상태다. 복구 계획 확인을 권한다"""
 
 
 def template_reason(level: str, needed: int, assigned: int, spare: int, unscheduled: int) -> str:
@@ -311,19 +326,23 @@ def risk_reason(title: str, risk: dict, busy_events: list[str], missed_count: in
                            risk["spare_minutes"], risk["unscheduled_minutes"])
     if not use_llm:
         return base
+    # 분 숫자를 넘기면 모델이 "630분"처럼 그대로 옮겨 쓴다. 읽기 쉬운 표기로 넘기고,
+    # 숫자 비교가 필요한 판단(다시 배치할 시간이 있는지)은 서버가 계산해서 넘긴다
     user = json.dumps({
         "과제": title,
         "위험도": risk["level"],
         "여유율": risk["ratio"],
-        "남은 작업 시간(분)": risk["needed_minutes"],
-        "배정된 시간(분)": risk["assigned_minutes"],
-        "남는 빈 시간(분)": risk["spare_minutes"],
-        "배정 못 한 시간(분)": risk["unscheduled_minutes"],
+        "남은 작업 시간": fmt_minutes(risk["needed_minutes"]),
+        "배정된 시간": fmt_minutes(risk["assigned_minutes"]),
+        "남는 빈 시간": fmt_minutes(risk["spare_minutes"]),
+        "배정 못 한 시간": fmt_minutes(risk["unscheduled_minutes"]),
+        "다시 배치할 시간 있음": risk["unscheduled_minutes"] > 0
+                              and risk["spare_minutes"] >= risk["unscheduled_minutes"],
         "마감 전 고정 일정": busy_events[:10],
         "못 한 작업 수": missed_count,
     }, ensure_ascii=False)
     out = call_structured("risk_reason", RISK_SYSTEM, user, SentenceOut, effort="low")
-    return out.sentence.strip()[:80] if out else base
+    return humanize_minutes(out.sentence.strip())[:80] if out else base
 
 
 # ---------------------------------------------------------------- ① 유형 결과 설명

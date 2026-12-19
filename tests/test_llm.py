@@ -80,3 +80,37 @@ def test_cache_roundtrip(tmp_path, monkeypatch):
         assert llm_client.call_structured("t", "sys", "user", NoticeOut).title == "캐시"
     finally:
         get_settings.cache_clear()
+
+
+def test_humanize_minutes():
+    from app.llm.features import humanize_minutes
+
+    assert humanize_minutes("남은 630분이 빈 시간에 꽉 차요") == "남은 10시간 30분이 빈 시간에 꽉 차요"
+    assert humanize_minutes("120분 부족해요") == "2시간 부족해요"
+    assert humanize_minutes("빈 시간이 45분뿐이에요") == "빈 시간이 45분뿐이에요"     # 60분 미만은 그대로
+    assert humanize_minutes("1시간 30분 남았어요") == "1시간 30분 남았어요"         # 이미 시간 표기
+    assert humanize_minutes("3시간 90분") == "3시간 90분"                           # 시간 뒤의 분은 건드리지 않음
+
+
+def test_risk_reason_sends_readable_times(monkeypatch):
+    """LLM에는 분 숫자 대신 'N시간 M분'과 서버가 계산한 판단값을 넘긴다."""
+    import json
+
+    from app.llm import features
+
+    sent = {}
+
+    def fake_call(kind, system, user, model, **kw):
+        sent.update(json.loads(user))
+        return model(sentence="남은 630분이 꽉 차 있어요")
+
+    monkeypatch.setattr(features, "call_structured", fake_call)
+    risk = {"level": "danger", "ratio": 0.9, "needed_minutes": 630, "assigned_minutes": 450,
+            "spare_minutes": 240, "unscheduled_minutes": 180}
+    out = features.risk_reason("코딩 과제", risk, [], 1, use_llm=True)
+
+    assert sent["남은 작업 시간"] == "10시간 30분"
+    assert sent["배정 못 한 시간"] == "3시간"
+    assert sent["다시 배치할 시간 있음"] is True
+    assert not any("(분)" in k for k in sent)
+    assert out == "남은 10시간 30분이 꽉 차 있어요"   # 모델이 분으로 써도 서버가 변환
