@@ -2,7 +2,8 @@
 
 DEMO_NOW가 있으면 **데모 사용자(토큰 없는 요청)** 의 시각은 그 값으로 고정된다.
 로그인한 사용자의 요청은 실제 시각을 쓴다 (실제 과제로 테스트할 수 있게). 요청마다
-어느 시계를 쓸지는 `RealClockMiddleware`가 정한다.
+어느 시계를 쓸지는 `RealClockMiddleware`가 정하고, 시연용 테스트 계정(데모 사용자에 연결)은
+`current_user`가 `use_demo_clock()`으로 다시 DEMO_NOW로 돌린다.
 """
 
 from contextlib import contextmanager
@@ -30,6 +31,14 @@ def now() -> datetime:
     if demo and not _real_clock.get():
         return to_kst(datetime.fromisoformat(demo))
     return datetime.now(KST)
+
+
+def use_demo_clock() -> None:
+    """이 요청의 나머지는 DEMO_NOW를 쓴다 (테스트 계정으로 로그인한 데모 사용자).
+
+    미들웨어의 `real_clock`이 요청이 끝날 때 원래 값으로 되돌리므로 다른 요청에 새지 않는다.
+    """
+    _real_clock.set(False)
 
 
 @contextmanager

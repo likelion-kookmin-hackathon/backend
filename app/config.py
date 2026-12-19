@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str | None = None
     # true면 토큰 없는 요청을 401로 막는다. false(기본)면 토큰 없는 요청은 데모 사용자로 본다
     auth_required: bool = False
+    # 시연용 테스트 계정 이메일 (선택). 이 이메일로 로그인하면 데모 사용자(정하은)로 연결되고
+    # 토큰이 있어도 DEMO_NOW 시각을 쓴다. 시드 데이터와 /demo/reset을 그대로 시연에 쓰기 위함
+    demo_account_email: str | None = None
 
 
 @lru_cache

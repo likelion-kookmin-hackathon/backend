@@ -6,6 +6,7 @@
 - 토큰 없음: 데모 사용자 (AUTH_REQUIRED=true면 401). 심사·시연은 로그인 없이 그대로 본다
 - 토큰 있음: 서명·만료·대상(authenticated)을 검증하고, 처음 보는 계정이면 사용자를 새로 만든다
 - 토큰이 잘못됨: 401. 데모 사용자로 조용히 넘기면 프론트의 로그인 버그가 가려진다
+- DEMO_ACCOUNT_EMAIL로 로그인: 데모 사용자(시드 데이터)에 연결하고 DEMO_NOW 시각을 쓴다
 """
 
 from functools import lru_cache
@@ -13,12 +14,14 @@ from functools import lru_cache
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.clock import use_demo_clock
 from app.config import get_settings
 from app.db import get_db
-from app.models import AuthAccount, User
+from app.models import DEMO_USER_ID, AuthAccount, User
 from app.services.profile import get_user
 
 AUDIENCE = "authenticated"  # Supabase가 로그인한 사용자 토큰에 넣는 aud
@@ -84,14 +87,25 @@ def _display_name(claims: dict) -> str:
     return (name or "사용자")[:50]
 
 
+def _is_demo_account(claims: dict) -> bool:
+    wanted = get_settings().demo_account_email
+    email = claims.get("email")
+    return bool(wanted and email and email.strip().lower() == wanted.strip().lower())
+
+
 def user_for_claims(db: Session, claims: dict) -> User:
-    """토큰의 사용자(sub)에 연결된 우리 사용자. 없으면 만든다."""
+    """토큰의 사용자(sub)에 연결된 우리 사용자. 없으면 만든다 (테스트 계정이면 데모 사용자에 연결)."""
     sub = str(claims["sub"])
     account = db.get(AuthAccount, sub)
     if account is None:
-        user = User(name=_display_name(claims))
-        db.add(user)
-        db.flush()
+        if _is_demo_account(claims):
+            # Supabase에서 테스트 계정을 다시 만들면 sub가 바뀐다. 예전 연결은 지우고 새로 잇는다
+            db.execute(delete(AuthAccount).where(AuthAccount.user_id == DEMO_USER_ID))
+            user = get_user(db)
+        else:
+            user = User(name=_display_name(claims))
+            db.add(user)
+            db.flush()
         db.add(AuthAccount(sub=sub, user_id=user.id, email=claims.get("email")))
         try:
             db.commit()
@@ -106,13 +120,24 @@ def user_for_claims(db: Session, claims: dict) -> User:
     return db.get(User, account.user_id)
 
 
-def current_user(
+def _resolve_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
-    """모든 API가 쓰는 '요청한 사용자'. 라우터에서 `user: User = Depends(current_user)`."""
     if creds is None:
         if get_settings().auth_required:
             raise _unauthorized("로그인이 필요해요")
         return get_user(db)
     return user_for_claims(db, verify_token(creds.credentials))
+
+
+async def current_user(user: User = Depends(_resolve_user)) -> User:
+    """모든 API가 쓰는 '요청한 사용자'. 라우터에서 `user: User = Depends(current_user)`.
+
+    데모 사용자면 토큰이 있어도 DEMO_NOW를 쓰게 한다. async인 이유: 동기 의존성은 복사한
+    컨텍스트의 스레드에서 돌아 시계 설정이 엔드포인트에 전달되지 않는다. async 의존성은 요청
+    태스크에서 바로 돌고, 그 뒤 엔드포인트는 이 컨텍스트를 복사해 실행된다.
+    """
+    if user.id == DEMO_USER_ID:
+        use_demo_clock()
+    return user
