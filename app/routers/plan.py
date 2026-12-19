@@ -35,6 +35,8 @@ from app.services.tracking import apply_feedback, complete_block, report
 
 router = APIRouter()
 
+URGENT_MINUTES = 24 * 60  # 마감까지 이보다 적게 남으면 urgent (프론트 빨간색 표시)
+
 
 @router.post("/plan", response_model=PlanOut, summary="전체 재계획 후 저장", tags=["4. 플래닝·대시보드"])
 def replan(db: Session = Depends(get_db)):
@@ -98,6 +100,8 @@ def list_blocks(start: datetime = Query(..., description="시작 (ISO 8601, 시�
 def dashboard(db: Session = Depends(get_db)):
     """첫 화면 데이터 한 번에: 서버 기준 `now`, 과제별 남은 시간·진행률·위험도(`risk.level`, `risk.reason`), 오늘·이번 주 블록.
 
+    `urgent: true`는 마감까지 24시간 미만인 과제 → 빨간색으로 표시한다. 위험도와는 별개 (시간이 충분해도 마감이 내일이면 urgent).
+
     위험도: `safe` 여유율 1.3 이상 · `caution` 1.0~1.3 · `danger` 1.0 미만 또는 배치 못 한 작업 있음.
     """
     user = get_user(db)
@@ -110,9 +114,11 @@ def dashboard(db: Session = Depends(get_db)):
         tasks = [t for t in ctx.tasks.values() if t.assignment_id == a.id and t.status != "skipped"]
         total = sum(t.est_minutes for t in tasks) or 1
         done = sum(t.est_minutes for t in tasks if t.status == "done")
+        left = int((a.due_at - current).total_seconds() // 60)
         items.append({
             "id": a.id, "title": a.title, "category": a.category, "due_at": a.due_at,
-            "time_left_minutes": int((a.due_at - current).total_seconds() // 60),
+            "time_left_minutes": left,
+            "urgent": left < URGENT_MINUTES,
             "effective_mode": resolve_mode(a.distribution_mode, user),
             "emergency": a.emergency,
             "progress": round(done / total, 2),

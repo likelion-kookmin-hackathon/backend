@@ -223,3 +223,13 @@ def test_perfectionist_plans_with_k(setup):
     assert sum(planned.values()) > est  # k 없이 est만 배치하면 실패
     report = {r["category"]: r for r in setup.get("/report").json()}
     assert report["report"]["k"] == 1.6
+
+
+def test_dashboard_urgent_under_24h(setup):
+    """마감까지 24시간 미만이면 urgent (기준 시각 12/14 18:00)."""
+    create(setup, title="내일 마감", category="etc", due="2026-12-15T17:59:00+09:00")
+    create(setup, title="딱 24시간", category="etc", due="2026-12-15T18:00:00+09:00")
+    create(setup, title="모레 마감", category="etc", due="2026-12-16T23:59:00+09:00")
+    setup.post("/plan")
+    urgent = {a["title"]: a["urgent"] for a in setup.get("/dashboard").json()["assignments"]}
+    assert urgent == {"내일 마감": True, "딱 24시간": False, "모레 마감": False}
