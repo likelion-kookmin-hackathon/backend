@@ -24,6 +24,8 @@ services:
         sync: false
       - key: SUPABASE_URL       # 구글 로그인용. https://<project-ref>.supabase.co
         sync: false
+      - key: DEMO_ACCOUNT_EMAIL # 시연용 테스트 계정 이메일 (데모 사용자·DEMO_NOW로 연결)
+        sync: false
       - key: DEMO_NOW           # 시드 데이터와 맞춘 데모 기준 시각
         value: "2026-12-14T18:00:00"
       - key: LLM_MODE           # 프론트 연동 중엔 off(크레딧 0), AI 화면 확인·리허설 땐 live

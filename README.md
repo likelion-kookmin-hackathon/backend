@@ -75,6 +75,7 @@ docker stop remind-pg
 | `SUPABASE_URL` | 구글 로그인 토큰 검증용 Supabase 프로젝트 주소 (`https://<ref>.supabase.co`) | 비움 = 로그인 꺼짐 |
 | `SUPABASE_JWT_SECRET` | 예전 HS256 프로젝트일 때만. 새 프로젝트(ES256)는 비워 둔다 | 비움 |
 | `AUTH_REQUIRED` | `true`면 토큰 없는 요청을 401로 막는다 | `false` = 토큰 없으면 데모 사용자 |
+| `DEMO_ACCOUNT_EMAIL` | 시연용 테스트 계정 이메일. 이 계정으로 로그인하면 데모 사용자(시드 데이터)·`DEMO_NOW` 시각 | 비움 = 연결 안 함 |
 
 ## 로그인 (구글, Supabase Auth)
 
@@ -83,6 +84,7 @@ docker stop remind-pg
 - **토큰이 없으면 데모 사용자(정하은)** 로 동작한다. 심사·시연은 로그인 없이 그대로 볼 수 있다. 토큰이 잘못되면 401
 - `POST /demo/reset`은 데모 사용자 데이터만 다시 채운다. 로그인한 사용자의 데이터는 지우지 않는다
 - 시계는 사용자별이다: 데모 사용자는 `DEMO_NOW` 고정, 로그인 사용자는 실제 시각 (`app/clock.py`의 `RealClockMiddleware`)
+- **시연용 테스트 계정**: `DEMO_ACCOUNT_EMAIL`과 같은 이메일로 로그인하면 새 사용자를 만들지 않고 데모 사용자에 연결한다. 토큰이 있어도 `DEMO_NOW` 시각을 쓰므로 시드 데이터 그대로 시연할 수 있고, `POST /demo/reset`으로 되돌린 뒤 다시 로그인해도 다시 연결된다. 계정은 Supabase **Authentication → Users → Add user**에서 **Auto Confirm**을 켜고 만든다 (인증 메일 불필요)
 - 온보딩의 닉네임·전공·하루 작업 시간은 `PATCH /me`의 `name`·`major`·`daily_max_minutes`로 저장한다
 - 설정 순서: Google Cloud에서 OAuth 클라이언트(웹) 생성 → Supabase **Authentication → Sign In / Providers → Google**에 클라이언트 ID·비밀번호 입력 → Supabase **URL Configuration**에 프론트 주소 추가 → Render에 `SUPABASE_URL`
 
