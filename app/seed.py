@@ -12,7 +12,7 @@ import sys
 from datetime import date, datetime, time, timedelta
 
 from app.clock import KST, now
-from app.db import Base, SessionLocal, engine
+from app.db import Base, SessionLocal, create_tables, engine
 from app.models import (
     DEMO_USER_ID,
     Assignment,
@@ -130,7 +130,7 @@ def reset_demo() -> dict:
     호출하는 쪽은 DB 세션을 열어 둔 채로 부르면 안 된다 (Postgres는 열린 트랜잭션이 있으면 DROP이 기다린다).
     """
     Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    create_tables(engine)
     with SessionLocal() as db:
         seed(db)
         user = db.get(User, DEMO_USER_ID)
