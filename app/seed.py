@@ -77,7 +77,8 @@ def _t(s: str) -> time:
 
 def seed(db) -> None:
     current = now()
-    db.add(User(id=DEMO_USER_ID, name="정하은", type_primary="perfectionist",
+    db.add(User(id=DEMO_USER_ID, name="정하은", gender="female", major="컴퓨터공학과", grade=3,
+                type_primary="perfectionist",
                 type_secondary="deadline_driven", preferred_time="night", chunk_minutes=60,
                 survey_answers=SURVEY, daily_max_minutes=240))
     db.flush()

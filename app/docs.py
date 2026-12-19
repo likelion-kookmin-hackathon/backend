@@ -27,7 +27,7 @@ API_DESCRIPTION = """
 1. 설문 `POST /survey`
 2. 시간표 `POST /fixed-events` → 공지 추출 `POST /assignments/parse` → 등록 `POST /assignments`
 3. 계획 `POST /plan` → 분배 방식 변경 `PATCH /assignments/{id}`
-4. 대시보드 `GET /dashboard`
+4. 대시보드 `GET /dashboard` (홈 숫자·브리핑 포함), 캘린더 브리핑 `GET /briefing`
 5. 계획 붕괴 `POST /blocks/{id}/missed`, 조모임 `POST /fixed-events` → 복구 제안
 6. 복구 수락 `POST /plan/accept`
 7. 긴급 모드 `POST /assignments/{id}/emergency` → `POST /plan/accept`

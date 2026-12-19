@@ -13,6 +13,7 @@ from app.models import Assignment, PlanProposal, ScheduledBlock, Task, User
 from app.schemas import (
     AcceptIn,
     BlockOut,
+    BriefingOut,
     DashboardOut,
     DoneIn,
     DoneOut,
@@ -31,6 +32,7 @@ from app.services.planning import (
     risks,
     run_and_save,
 )
+from app.services.home import UNCHECKED_LOOKBACK, briefing, today_summary, unchecked_blocks, week_start_of, week_summary
 from app.services.profile import resolve_mode
 from app.services.tracking import apply_feedback, complete_block, report
 
@@ -96,17 +98,36 @@ def list_blocks(start: datetime = Query(..., description="시작 (ISO 8601, 시�
     return _blocks_between(db, user, to_kst(start), to_kst(end))
 
 
-@router.get("/dashboard", response_model=DashboardOut, summary="대시보드", tags=["4. 플래닝·대시보드"])
+def _home(db: Session, user: User) -> dict:
+    """대시보드와 브리핑이 같이 쓰는 계산. 위험도(이유 문장 포함)는 한 번만 계산한다."""
+    current = now()
+    ctx = build_context(db, user, current)
+    risk_list = risks(db, ctx, current_result(db, ctx))
+    day_start = current.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_blocks = _blocks_between(db, user, day_start, day_start + timedelta(days=1))
+    today = today_summary(today_blocks, current)
+    unchecked = unchecked_blocks(_blocks_between(db, user, current - UNCHECKED_LOOKBACK, current), current)
+    return {"current": current, "ctx": ctx, "risks": risk_list, "day_start": day_start,
+            "today_blocks": today_blocks, "today": today, "unchecked": unchecked,
+            "briefing": briefing(risk_list, ctx.assignments, unchecked, today)}
+
+
+@router.get("/dashboard", response_model=DashboardOut, summary="대시보드 (홈)", tags=["4. 플래닝·대시보드"])
 def dashboard(db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """첫 화면 데이터 한 번에: 서버 기준 `now`, 과제별 남은 시간·진행률·위험도(`risk.level`, `risk.reason`), 오늘·이번 주 블록.
+    """홈 화면 데이터 한 번에: 서버 기준 `now`, 과제별 남은 시간·진행률·위험도(`risk.level`, `risk.reason`), 오늘·이번 주 블록.
+
+    - `today`: 오늘 진행률(`progress`, 0~1), 지금 하는 작업 `current_block`, 다음 작업 `next_block` ("이어하기" 카드)
+    - `week`: 이번 주(월~일) 마감 과제 개수(전체·완료·예정), 이번 주·지난주 집중 시간(분)과 증감률 `focus_change`(0.12 = +12%, 지난주 기록이 없으면 null)
+    - `unchecked_blocks`: 시간이 지났는데 완료도 못 했어요도 누르지 않은 작업 (최근 7일). "놓친 과제 확인" 말풍선
+    - `briefing`: AI 일정 브리핑 카드 (`GET /briefing`과 같은 값)
 
     `urgent: true`는 마감까지 24시간 미만인 과제 → 빨간색으로 표시한다. 위험도와는 별개 (시간이 충분해도 마감이 내일이면 urgent).
 
     위험도: `safe` 여유율 1.3 이상 · `caution` 1.0~1.3 · `danger` 1.0 미만 또는 배치 못 한 작업 있음.
     """
-    current = now()
-    ctx = build_context(db, user, current)
-    risk_by_id = {r["assignment_id"]: r for r in risks(db, ctx, current_result(db, ctx))}
+    h = _home(db, user)
+    current, ctx = h["current"], h["ctx"]
+    risk_by_id = {r["assignment_id"]: r for r in h["risks"]}
 
     items = []
     for a in sorted(ctx.assignments.values(), key=lambda a: a.due_at):
@@ -124,14 +145,31 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(current_user))
             "risk": risk_by_id.get(a.id),
         })
 
-    day_start = current.replace(hour=0, minute=0, second=0, microsecond=0)
-    week_start = day_start - timedelta(days=day_start.weekday())  # 월요일
+    week_start = week_start_of(current)
     return {
         "now": current,
         "assignments": items,
-        "today_blocks": _blocks_between(db, user, day_start, day_start + timedelta(days=1)),
+        "today_blocks": h["today_blocks"],
         "week_blocks": _blocks_between(db, user, week_start, week_start + timedelta(days=7)),
+        "today": h["today"],
+        "week": week_summary(db, user, current),
+        "unchecked_blocks": h["unchecked"],
+        "briefing": h["briefing"],
     }
+
+
+@router.get("/briefing", response_model=BriefingOut, summary="AI 일정 브리핑", tags=["4. 플래닝·대시보드"])
+def get_briefing(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """캘린더 위 브리핑 카드 한 장. 읽기만 하고 아무것도 바꾸지 않는다.
+
+    우선순위: 확인 안 한 작업 → 시간이 모자란 과제(`danger`) → 빠듯한 과제(`caution`) → 문제 없음(`safe`). 지나간 작업은 완료 표시가 없으면 안 한 것으로 계산돼 위험해지므로, 다시 짜기 전에 먼저 묻는다.
+
+    `action`별 버튼:
+    - `replan`: [일정 다시 짜기] → `POST /plan/propose` → 비교 화면 → `POST /plan/accept`. [괜찮아요]는 카드만 닫는다
+    - `check_blocks`: `block_id` 작업에 [완료] `POST /blocks/{id}/done` / [못 했어요] `POST /blocks/{id}/missed`
+    - `null`: 버튼 없음
+    """
+    return _home(db, user)["briefing"]
 
 
 def _get_block(db: Session, user: User, block_id: int) -> ScheduledBlock:
