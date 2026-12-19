@@ -303,6 +303,7 @@ RISK_SYSTEM = """너는 과제 마감 위험도를 대학생에게 한 문장으
 - 60자 이내, 존댓말(~해요), 원인과 부족한 시간을 구체적으로 (예: "수요일 알바 때문에 초안 시간이 3시간 부족해요")
 - 위험도가 safe면 안심시키는 문장, caution이면 주의, danger면 무엇이 부족한지
 - 시간은 주어진 "N시간 M분" 표기를 그대로 쓴다. "630분"처럼 분 숫자로 바꾸지 않는다
+- 남는 시간이 0분이면 "0분"이라고 쓰지 말고 "남는 시간이 없어"처럼 쓴다
 - danger이고 '다시 배치할 시간 있음'이 true면, 시간이 모자란 게 아니라 못 한 작업이 아직 다시 배치되지 않은 상태다. 복구 계획 확인을 권한다"""
 
 
@@ -312,9 +313,15 @@ def template_reason(level: str, needed: int, assigned: int, spare: int, unschedu
             return f"아직 다시 배치하지 못한 작업이 {fmt_minutes(unscheduled)} 있어요. 복구 계획을 확인해 주세요"
         if unscheduled > 0:
             return f"마감 전까지 작업 시간이 {fmt_minutes(unscheduled - spare)} 부족해요"
+        if assigned + spare <= 0:
+            return f"마감 전에 작업할 시간이 없어요. 남은 작업은 {fmt_minutes(needed)}이에요"
         return f"남은 작업 {fmt_minutes(needed)}에 비해 쓸 수 있는 시간이 {fmt_minutes(assigned + spare)}뿐이에요"
     if level == "caution":
-        return f"여유 시간이 {fmt_minutes(spare)}뿐이라 한 번만 밀려도 위험해져요"
+        if spare <= 0:
+            return "계획대로는 끝나지만 남는 시간이 없어서, 한 번만 밀려도 마감이 위험해요"
+        if spare < 60:
+            return f"남는 시간이 {fmt_minutes(spare)}밖에 없어서, 한 번 밀리면 마감이 빠듯해져요"
+        return f"남는 시간이 {fmt_minutes(spare)} 있지만, 두세 번 밀리면 마감이 위험해질 수 있어요"
     if needed == 0:
         return "남은 작업이 없어요"
     return f"마감 전 여유 시간이 {fmt_minutes(spare)} 있어요"
