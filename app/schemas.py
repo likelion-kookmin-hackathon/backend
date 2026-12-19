@@ -326,6 +326,7 @@ class DashboardAssignment(BaseModel):
     category: str
     due_at: datetime
     time_left_minutes: int
+    urgent: bool = Field(description="마감까지 24시간 미만 (빨간색 표시용)")
     effective_mode: str
     emergency: bool
     progress: float
