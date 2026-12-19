@@ -155,6 +155,9 @@ class MeOut(BaseModel):
     id: int
     name: str
     major: str | None = None
+    gender: str | None = None
+    school: str | None = None
+    grade: int | None = None
     type_primary: str | None
     type_secondary: str | None
     preferred_time: str
@@ -165,10 +168,13 @@ class MeOut(BaseModel):
 
 
 class MeUpdate(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"examples": [{"name": "민지", "major": "컴퓨터공학과", "daily_max_minutes": 180}]})
+    model_config = ConfigDict(json_schema_extra={"examples": [{"name": "민지", "gender": "female", "school": "국민대학교", "major": "컴퓨터공학과", "grade": 3}]})
 
     name: str | None = Field(default=None, min_length=1, max_length=50, description="닉네임")
-    major: str | None = Field(default=None, max_length=50, description="전공. 빈 문자열이면 지운다")
+    gender: Literal["female", "male"] | None = Field(default=None, description="캐릭터 성별. null이면 '선택하지 않을래요'")
+    school: str | None = Field(default=None, max_length=50, description="학교. 빈 문자열이면 지운다")
+    major: str | None = Field(default=None, max_length=50, description="전공(학과). 빈 문자열이면 지운다")
+    grade: int | None = Field(default=None, ge=1, le=6, description="학년. null이면 지운다")
     preferred_time: Literal["morning", "afternoon", "night", "dawn"] | None = None
     chunk_minutes: Literal[30, 60, 90, 120] | None = None
     daily_max_minutes: int | None = Field(default=None, ge=60, le=600)
@@ -335,11 +341,45 @@ class DashboardAssignment(BaseModel):
     risk: RiskOut | None
 
 
+class TodaySummary(BaseModel):
+    planned_minutes: int = Field(description="오늘 계획된 작업 시간 (분)")
+    done_minutes: int = Field(description="오늘 완료한 작업 시간 (분)")
+    progress: float = Field(description="오늘 진행률 0~1 (분 기준). 계획이 없으면 0")
+    blocks_total: int
+    blocks_done: int
+    current_block: BlockOut | None = Field(description="지금 시간에 걸친 예정 작업")
+    next_block: BlockOut | None = Field(description="오늘 남은 다음 예정 작업")
+
+
+class WeekSummary(BaseModel):
+    assignments_total: int = Field(description="이번 주(월~일)에 마감인 과제 수")
+    assignments_done: int
+    assignments_upcoming: int
+    focus_minutes: int = Field(description="이번 주 실제 작업 시간 (완료 기록 기준, 분)")
+    last_week_focus_minutes: int = Field(description="지난주 같은 요일·시각까지의 작업 시간 (분)")
+    focus_change: float | None = Field(description="지난주 대비 증감률. 0.12 = +12%. 지난주 기록이 없으면 null")
+
+
+class BriefingOut(BaseModel):
+    level: Literal["safe", "caution", "danger"]
+    headline: str = Field(description="카드 굵은 제목 한 줄")
+    message: str = Field(description="카드 설명 한두 문장")
+    action: Literal["replan", "check_blocks"] | None = Field(
+        description="replan: [일정 다시 짜기]→POST /plan/propose · check_blocks: block_id에 완료/못 했어요 · null: 버튼 없음")
+    assignment_id: int | None
+    shortage_minutes: int = Field(description="마감 전까지 모자란 시간 (분). danger일 때만 0보다 큼")
+    block_id: int | None = Field(description="check_blocks일 때 확인할 블록")
+
+
 class DashboardOut(BaseModel):
     now: datetime
     assignments: list[DashboardAssignment]
     today_blocks: list[BlockOut]
     week_blocks: list[BlockOut]
+    today: TodaySummary
+    week: WeekSummary
+    unchecked_blocks: list[BlockOut]
+    briefing: BriefingOut
 
 
 FixedEventMutation.model_rebuild()

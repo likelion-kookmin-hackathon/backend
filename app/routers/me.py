@@ -12,6 +12,8 @@ from app.services.profile import MODES, TYPE_TO_MODE, classify
 
 router = APIRouter(tags=["1. 사용자·설문"])
 
+CLEARABLE = {"gender", "school", "major", "grade"}  # null로 지울 수 있는 선택 항목
+
 
 @router.get("/me", response_model=MeOut, summary="내 설정 조회")
 def get_me(db: Session = Depends(get_db), user: User = Depends(current_user)):
@@ -21,16 +23,18 @@ def get_me(db: Session = Depends(get_db), user: User = Depends(current_user)):
 
 @router.patch("/me", response_model=MeOut, summary="내 설정 변경")
 def update_me(body: MeUpdate, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """바꿀 필드만 보낸다. 온보딩의 닉네임(`name`)·전공(`major`)·하루 작업 시간(`daily_max_minutes`)도 여기로 저장한다.
+    """바꿀 필드만 보낸다. 온보딩의 캐릭터 성별(`gender`)·닉네임(`name`)·학교(`school`)·학과(`major`)·학년(`grade`)·하루 작업 시간(`daily_max_minutes`)도 여기로 저장한다.
+
+    `gender`·`school`·`major`·`grade`는 null(문자열은 빈 문자열도)을 보내면 지워진다.
 
     일정에 영향을 주는 값을 바꾼 뒤 반영하려면 `POST /plan/propose`(미리보기) 또는 `POST /plan`.
     """
     for k, v in body.model_dump(exclude_unset=True).items():
-        if k in ("name", "major") and isinstance(v, str):
+        if k in ("name", "major", "school") and isinstance(v, str):
             v = v.strip() or None
             if k == "name" and v is None:
                 continue  # 닉네임은 비울 수 없다
-        if k == "major" or v is not None:
+        if k in CLEARABLE or v is not None:
             setattr(user, k, v)
     db.commit()
     return user

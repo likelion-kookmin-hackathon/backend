@@ -85,7 +85,7 @@ docker stop remind-pg
 - `POST /demo/reset`은 데모 사용자 데이터만 다시 채운다. 로그인한 사용자의 데이터는 지우지 않는다
 - 시계는 사용자별이다: 데모 사용자는 `DEMO_NOW` 고정, 로그인 사용자는 실제 시각 (`app/clock.py`의 `RealClockMiddleware`)
 - **시연용 테스트 계정**: `DEMO_ACCOUNT_EMAIL`과 같은 이메일로 로그인하면 새 사용자를 만들지 않고 데모 사용자에 연결한다. 토큰이 있어도 `DEMO_NOW` 시각을 쓰므로 시드 데이터 그대로 시연할 수 있고, `POST /demo/reset`으로 되돌린 뒤 다시 로그인해도 다시 연결된다. 계정은 Supabase **Authentication → Users → Add user**에서 **Auto Confirm**을 켜고 만든다 (인증 메일 불필요)
-- 온보딩의 닉네임·전공·하루 작업 시간은 `PATCH /me`의 `name`·`major`·`daily_max_minutes`로 저장한다
+- 온보딩의 캐릭터 성별·닉네임·학교·학과·학년·하루 작업 시간은 `PATCH /me`의 `gender`·`name`·`school`·`major`·`grade`·`daily_max_minutes`로 저장한다
 - 설정 순서: Google Cloud에서 OAuth 클라이언트(웹) 생성 → Supabase **Authentication → Sign In / Providers → Google**에 클라이언트 ID·비밀번호 입력 → Supabase **URL Configuration**에 프론트 주소 추가 → Render에 `SUPABASE_URL`
 
 ## 배포 (Render + Supabase)
@@ -140,7 +140,8 @@ docker stop remind-pg
 | GET | `/blocks?start=&end=` | 캘린더 범위의 작업 블록 |
 | POST | `/blocks/{id}/done` | 완료 + 실제 시간 → k 갱신 |
 | POST | `/blocks/{id}/missed` | 못 했어요 → 복구 제안 |
-| GET | `/dashboard` | 과제별 진행률·위험도, 오늘·이번 주 블록 |
+| GET | `/dashboard` | 홈: 과제별 진행률·위험도, 오늘·이번 주 블록, 오늘 진행률·이번 주 요약·미확인 작업·브리핑 |
+| GET | `/briefing` | 캘린더 위 AI 일정 브리핑 카드 (읽기만 함) |
 | POST | `/feedback` | 완료 후 피드백 → 하루 작업량 조정 |
 | GET | `/report` | 유형별 보정 계수 리포트 카드 |
 
