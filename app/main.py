@@ -1,0 +1,39 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import models  # noqa: F401  (테이블 등록)
+from app.clock import now
+from app.config import get_settings
+from app.db import Base, SessionLocal, engine
+from app.models import DEMO_USER_ID, User
+
+
+def init_db(bind=engine, session_factory=SessionLocal) -> None:
+    """해커톤용: 마이그레이션 도구 없이 테이블을 만들고 데모 사용자를 넣는다."""
+    Base.metadata.create_all(bind)
+    with session_factory() as db:
+        if db.get(User, DEMO_USER_ID) is None:
+            db.add(User(id=DEMO_USER_ID))
+            db.commit()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="AI 마감 내비게이션 API", version="0.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in get_settings().cors_origins.split(",") if o.strip()],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health", tags=["기타"])
+def health():
+    return {"status": "ok", "now": now().isoformat()}

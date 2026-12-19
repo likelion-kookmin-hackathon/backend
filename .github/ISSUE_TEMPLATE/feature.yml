@@ -1,0 +1,34 @@
+name: ✨ 기능
+description: 새 기능 또는 기능 개선
+title: "[기능] "
+labels: ["feature"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 목표
+      description: 이 기능으로 사용자가 무엇을 할 수 있게 되나요?
+      placeholder: 예) "못 했어요"를 누르면 남은 작업이 자동으로 다시 배치된 제안을 본다
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 작업 범위
+      description: 만들 API, 바꿀 테이블, 계산 규칙 등을 체크리스트로
+      placeholder: |
+        - [ ] POST /blocks/{id}/missed
+        - [ ] 복구 제안 저장 (plan_proposals)
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 완료 조건
+      description: 무엇이 확인되면 끝난 건가요?
+      placeholder: 예) 데모 5단계 시나리오에서 위험 → 복구 수락 → 주의로 바뀐다
+  - type: input
+    id: spec
+    attributes:
+      label: 관련 기능 번호
+      placeholder: 예) ⑤ 자동 복구

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# 로컬 DB·비밀값·LLM 응답 캐시
+*.db
+.env
+.llm_cache/
+
+# 팀 내부 문서 (레포에 올리지 않음)
+PROJECT_SPEC.md
+API_SPEC.md
+
+# AI 도구 로컬 설정·기록
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+.cursor/
+.aider*
+
+# OS·에디터
+.DS_Store
+.idea/
+.vscode/

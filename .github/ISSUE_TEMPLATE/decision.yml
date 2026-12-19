@@ -1,0 +1,29 @@
+name: 🧭 설계 결정
+description: 팀이 합의해야 하거나 합의한 설계·정책 결정 기록
+title: "[결정] "
+labels: ["decision"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: 배경
+      description: 왜 결정이 필요한가요? 기존 기준(명세)과 무엇이 맞지 않나요?
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: 선택지
+      description: 검토한 대안과 각각의 장단점
+    validations:
+      required: true
+  - type: textarea
+    id: decision
+    attributes:
+      label: 결정 (합의 후 작성)
+      description: 무엇으로 정했고, 왜 그렇게 정했나요?
+  - type: textarea
+    id: impact
+    attributes:
+      label: 영향 범위
+      description: 바뀌는 API·데이터·프론트 화면

@@ -1,0 +1,23 @@
+[project]
+name = "deadline-nav-backend"
+version = "0.1.0"
+description = "AI 마감 내비게이션 백엔드"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy>=2.0",
+    "pydantic-settings>=2.6",
+    "psycopg[binary]>=3.2",
+    "anthropic>=2.23.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx>=0.28",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

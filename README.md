@@ -1,0 +1,133 @@
+# AI 마감 내비게이션 — Backend
+
+> 계획이 틀어져도 마감은 지켜주는, 대학생 과제 전용 AI 마감 내비게이션
+
+마감(목적지)까지 역산 계획(경로)을 짜고, 마감 위험도(도착 예정 시각)를 계속 보여 주고,
+계획이 밀리면 남은 일정을 자동으로 다시 짠다(경로 재탐색).
+
+**설계 원칙: LLM은 이해와 설명, 알고리즘은 계산과 배치.**
+일정 배치·위험도·보정 계수·유형 분류는 매번 같은 결과를 내는 코드로, LLM은 과제 공지 추출·과제 세분화·긴급 모드 분류·설명 문장에만 쓴다.
+
+## 기능
+
+| # | 기능 | 담당 | 상태 |
+| --- | --- | --- | --- |
+| ① | 작업 성향 유형화 (설문 5문항 → 4유형 + 보조 유형) | 규칙 + LLM 설명 | 🚧 |
+| ② | 과제 세분화 (하위 작업 3~8개 + 예상 시간) | LLM | 🚧 |
+| ③ | 마감일 역산 플래닝 (EDF, 선호 시간대, 청크, 선행 작업, 유형별 분배) | 알고리즘 | 🚧 |
+| ④ | 마감 위험도 (여유율 → 안전/주의/위험 + 이유 한 문장) | 알고리즘 + LLM 설명 | 🚧 |
+| ⑤ | 자동 일정 복구 (못 했어요·새 일정 → 복구 제안 → 한 번에 수락) | 알고리즘 | 🚧 |
+| ⑥ | 긴급 마감 모드 (필수/축소/생략 분류 → 최소 제출 계획) | LLM + 알고리즘 | 🚧 |
+| ⑦ | 개인 소요 시간 보정 (k ← EMA, 유형별 리포트 카드) | 통계 | 🚧 |
+| ⑧ | 과제 공지 붙여넣기 (줄글 → 과제명·마감일·유형·요구사항) | LLM | 🚧 |
+| ⑩ | 시간표 수동 입력 (매주 반복 + 하루짜리 일정, 겹침 경고) | CRUD | 🚧 |
+
+LLM을 쓸 수 없을 때(키 없음, 네트워크 장애, 거절)는 모든 LLM 기능이 규칙 기반 결과로 대신 동작한다.
+
+## 기술 스택
+
+- Python 3.12, FastAPI, SQLAlchemy 2, Pydantic 2
+- DB: Supabase(Postgres), 로컬·테스트는 SQLite
+- LLM: Claude API (`anthropic` SDK, 구조화 출력)
+- 패키지 관리: [uv](https://docs.astral.sh/uv/)
+
+## 빠르게 실행하기
+
+```bash
+cp .env.example .env          # 처음 한 번
+uv sync                       # 의존성 설치
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+- API 문서(Swagger): http://localhost:8000/docs
+- 데모 시나리오와 시각을 맞추려면 `.env`에 `DEMO_NOW=2026-12-14T18:00:00`
+
+## 테스트
+
+```bash
+uv run pytest -q
+```
+
+메모리 SQLite와 `LLM_MODE=off`로 돌아가므로 DB 접속·API 키 없이 실행된다. PR마다 GitHub Actions에서 자동으로 돈다.
+
+## 환경변수
+
+| 이름 | 설명 | 기본값 |
+| --- | --- | --- |
+| `DATABASE_URL` | SQLAlchemy 접속 주소. Supabase는 `postgresql+psycopg://...` | `sqlite:///./dev.db` |
+| `DEMO_NOW` | 현재 시각 고정 (데모용) | 비움 = 실제 시각 |
+| `ANTHROPIC_API_KEY` | Claude API 키 | 비움 = 규칙 기반 |
+| `LLM_MODEL` | 사용할 모델 | `claude-opus-5-5` |
+| `LLM_MODE` | `live` / `cache_only` / `off` | `live` |
+| `LLM_CACHE_DIR` | LLM 응답 캐시 폴더 | `.llm_cache` |
+| `CORS_ORIGINS` | 허용할 프론트 주소 (쉼표 구분) | `http://localhost:3000` |
+
+## API 한눈에 보기
+
+공통: JSON, 일시는 ISO 8601 `+09:00`, 요일은 `0=일 … 6=토`(FullCalendar와 같음), 인증 없음(데모 단일 사용자).
+현재 시각·남은 시간은 서버가 계산한다. 상세 스키마는 `/docs`.
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| GET | `/health` | 상태 + 서버 기준 현재 시각 |
+| GET · PATCH | `/me` | 사용자 설정 (수면·하루 최대 작업량 등) |
+| POST | `/survey` | 성향 설문 → 유형·설정값·설명 |
+| GET · POST | `/fixed-events` | 시간표 목록·추가 (추가 시 복구 제안) |
+| PATCH · DELETE | `/fixed-events/{id}` | 시간표 수정·삭제 |
+| POST | `/assignments/parse` | 공지 줄글 → 과제 정보 초안 (저장 안 함) |
+| GET · POST | `/assignments` | 과제 목록·등록(+세분화) |
+| GET · PATCH · DELETE | `/assignments/{id}` | 과제 상세·수정(분배 방식 변경 시 즉시 재계획)·삭제 |
+| POST | `/assignments/{id}/emergency` | 긴급 모드 최소 제출 계획 제안 |
+| PATCH · DELETE | `/tasks/{id}` | 하위 작업 수정·삭제 |
+| POST | `/plan` | 전체 재계획 후 저장 |
+| POST | `/plan/propose` | 재계획 미리보기 (제안만) |
+| POST | `/plan/accept` · `/plan/discard` | 복구 제안 수락·버리기 |
+| GET | `/blocks?start=&end=` | 캘린더 범위의 작업 블록 |
+| POST | `/blocks/{id}/done` | 완료 + 실제 시간 → k 갱신 |
+| POST | `/blocks/{id}/missed` | 못 했어요 → 복구 제안 |
+| GET | `/dashboard` | 과제별 진행률·위험도, 오늘·이번 주 블록 |
+| POST | `/feedback` | 완료 후 피드백 → 하루 작업량 조정 |
+| GET | `/report` | 유형별 보정 계수 리포트 카드 |
+
+## 핵심 알고리즘
+
+**역산 플래닝** (`app/scheduler/planner.py`)
+1. 가용 시간 = 전체 − 수면 − 고정 일정 − 못 했어요로 막힌 시간 (15분 슬롯)
+2. 마감이 빠른 과제부터(EDF) 현재 시각부터 앞쪽으로, `마감 − 버퍼` 전까지 채운다
+3. 같은 날 안에서는 선호 시간대 먼저, 청크 단위, 같은 작업 청크 사이 15분 휴식, 하루 최대 작업량 준수
+4. 선행 작업이 끝난 뒤에만 다음 작업 배치
+5. 유형별 모양: 균등(하루 상한) / 중간 마감(앞 50%는 기간 중간까지) / 수정 전용 시간 / 15분 첫 미션
+6. 안 들어가면 버퍼 구간 사용 → 그래도 남으면 미배치로 보고
+
+**마감 위험도** (`app/scheduler/risk.py`)
+
+```
+여유율 = (이 과제에 배정된 시간 + 마감 전 아무 과제에도 배정되지 않은 빈 시간) / (남은 예상 시간 × k)
+```
+
+- 1.3 이상 안전, 1.0~1.3 주의, 1.0 미만 위험
+- 배치되지 못한 작업이 남아 있으면 위험 (계획이 깨진 상태를 드러내기 위해)
+
+**보정 계수** (`app/services/tracking.py`): `k ← 0.7·k + 0.3·(실제 시간 / 예상 시간)`, 과제 유형별
+
+## 폴더 구조
+
+```
+app/
+  main.py            앱 생성, 라우터 등록, 테이블 생성
+  config.py          환경변수
+  clock.py           현재 시각 (DEMO_NOW 지원). 시각은 반드시 여기서 얻는다
+  db.py              엔진·세션, KST 시간 타입
+  models.py          테이블
+  schemas.py         요청·응답 모델
+  seed.py            데모 데이터
+  routers/           API 엔드포인트
+  services/          DB ↔ 스케줄러 연결, 유형·분배, 실행 기록
+  scheduler/         DB와 무관한 순수 계산 (가용 시간, 플래닝, 위험도)
+  llm/               Claude 호출, 캐시, 규칙 기반 대체
+tests/               pytest
+```
+
+## 협업 규칙
+
+브랜치·커밋·PR 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md) 참고.
