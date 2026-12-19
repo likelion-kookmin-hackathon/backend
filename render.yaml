@@ -8,7 +8,8 @@ services:
     region: singapore
     branch: main
     autoDeploy: true            # main에 머지되면 자동 배포
-    # Render 기본 파이썬을 쓴다 (uv가 홈 폴더에 따로 받은 파이썬은 실행 환경에 없을 수 있음)
+    # 파이썬 버전은 .python-version(3.12)으로 Render가 설치한 것을 쓴다.
+    # uv가 홈 폴더에 따로 받은 파이썬은 실행 환경에 없을 수 있어 내려받기는 끈다
     buildCommand: pip install uv && UV_PYTHON_DOWNLOADS=never uv sync --locked --no-dev
     startCommand: .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
