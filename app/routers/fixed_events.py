@@ -1,0 +1,93 @@
+"""시간표(고정 일정) CRUD — SPEC ⑩."""
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.clock import sunday_based_dow
+from app.db import get_db
+from app.models import DEMO_USER_ID, FixedEvent
+from app.schemas import FixedEventCreate, FixedEventMutation, FixedEventOut, FixedEventUpdate
+
+router = APIRouter(prefix="/fixed-events", tags=["시간표"])
+
+DOW_KO = "일월화수목금토"
+
+
+def _dow(ev) -> int:
+    return ev.day_of_week if ev.date is None else sunday_based_dow(ev.date)
+
+
+def _same_day(a, b) -> bool:
+    """매주 반복끼리는 요일, 하루짜리가 끼면 그 날짜의 요일·날짜로 비교."""
+    if a.date is not None and b.date is not None:
+        return a.date == b.date
+    return _dow(a) == _dow(b)
+
+
+def overlap_warnings(db: Session, ev: FixedEvent) -> list[str]:
+    """겹치는 일정은 막지 않고 경고만 한다 (에타처럼)."""
+    others = db.scalars(
+        select(FixedEvent).where(FixedEvent.user_id == ev.user_id, FixedEvent.id != ev.id)
+    )
+    out = []
+    for o in others:
+        if _same_day(ev, o) and o.start_time < ev.end_time and ev.start_time < o.end_time:
+            when = o.date.isoformat() if o.date else f"매주 {DOW_KO[o.day_of_week]}"
+            out.append(
+                f"'{o.title}'({when} {o.start_time:%H:%M}~{o.end_time:%H:%M})과 시간이 겹쳐요"
+            )
+    return out
+
+
+def _get_or_404(db: Session, event_id: int) -> FixedEvent:
+    ev = db.get(FixedEvent, event_id)
+    if ev is None or ev.user_id != DEMO_USER_ID:
+        raise HTTPException(404, "고정 일정을 찾을 수 없어요")
+    return ev
+
+
+@router.get("", response_model=list[FixedEventOut])
+def list_events(db: Session = Depends(get_db)):
+    return db.scalars(
+        select(FixedEvent)
+        .where(FixedEvent.user_id == DEMO_USER_ID)
+        .order_by(FixedEvent.date.is_not(None), FixedEvent.day_of_week, FixedEvent.date,
+                  FixedEvent.start_time)
+    ).all()
+
+
+@router.post("", response_model=FixedEventMutation, status_code=201)
+def create_event(body: FixedEventCreate, db: Session = Depends(get_db)):
+    ev = FixedEvent(user_id=DEMO_USER_ID, **body.model_dump())
+    db.add(ev)
+    db.commit()
+    return FixedEventMutation(event=ev, warnings=overlap_warnings(db, ev))
+
+
+@router.patch("/{event_id}", response_model=FixedEventMutation)
+def update_event(event_id: int, body: FixedEventUpdate, db: Session = Depends(get_db)):
+    ev = _get_or_404(db, event_id)
+    merged = FixedEventOut.model_validate(ev).model_dump(exclude={"id"})
+    changes = body.model_dump(exclude_unset=True)
+    # day_of_week만 보내면 하루짜리 일정이 매주 반복으로 바뀐다 (date 자동으로 비움)
+    if changes.get("day_of_week") is not None and "date" not in changes:
+        changes["date"] = None
+    merged.update(changes)
+    try:
+        checked = FixedEventCreate(**merged)
+    except ValidationError as e:
+        raise RequestValidationError(e.errors(include_url=False))
+    for k, v in checked.model_dump().items():
+        setattr(ev, k, v)
+    db.commit()
+    return FixedEventMutation(event=ev, warnings=overlap_warnings(db, ev))
+
+
+@router.delete("/{event_id}", status_code=204)
+def delete_event(event_id: int, db: Session = Depends(get_db)):
+    db.delete(_get_or_404(db, event_id))
+    db.commit()
+    return Response(status_code=204)
