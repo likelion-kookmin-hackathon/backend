@@ -251,6 +251,7 @@ class AssignmentOut(BaseModel):
     title: str
     category: str
     description: str | None
+    source_text: str | None = Field(default=None, description="과제 등록 때 붙여 넣은 공지 원문")
     due_at: datetime
     distribution_mode: str | None
     effective_mode: str | None = None
