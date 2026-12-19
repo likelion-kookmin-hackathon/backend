@@ -50,6 +50,25 @@ def create_tables(bind) -> None:
                 conn.execute(text(f'ALTER TABLE "{table.name}" ENABLE ROW LEVEL SECURITY'))
 
 
+def sync_id_sequences(bind) -> None:
+    """Postgres에서 id 자동 증가 시퀀스를 현재 최댓값 다음으로 맞춘다.
+
+    데모 사용자는 id=1로 직접 넣는데, 직접 넣은 id는 시퀀스를 올리지 않는다. 그대로 두면
+    로그인한 첫 사용자를 만들 때 시퀀스가 1을 내줘서 기본 키가 부딪힌다.
+    """
+    if bind.dialect.name != "postgresql":
+        return
+    with bind.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            pk = list(table.primary_key.columns)
+            if len(pk) != 1 or pk[0].name != "id" or not pk[0].autoincrement:
+                continue
+            conn.execute(text(
+                f"SELECT setval(pg_get_serial_sequence('\"{table.name}\"', 'id'), "
+                f'COALESCE(MAX(id), 0) + 1, false) FROM "{table.name}"'
+            ))
+
+
 def normalize_url(url: str) -> str:
     """Supabase·Render가 주는 postgres(ql):// 주소를 우리가 설치한 psycopg 3 드라이버로 바꾼다.
 

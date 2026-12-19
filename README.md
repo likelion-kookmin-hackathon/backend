@@ -72,6 +72,18 @@ docker stop remind-pg
 | `LLM_CACHE_DIR` | LLM 응답 캐시 폴더 | `.llm_cache` |
 | `CORS_ORIGINS` | 허용할 프론트 주소 (쉼표 구분) | `http://localhost:3000` |
 | `CORS_ORIGIN_REGEX` | 주소가 바뀌는 미리보기 배포용 정규식 (예: `https://.*\.vercel\.app`) | 비움 |
+| `SUPABASE_URL` | 구글 로그인 토큰 검증용 Supabase 프로젝트 주소 (`https://<ref>.supabase.co`) | 비움 = 로그인 꺼짐 |
+| `SUPABASE_JWT_SECRET` | 예전 HS256 프로젝트일 때만. 새 프로젝트(ES256)는 비워 둔다 | 비움 |
+| `AUTH_REQUIRED` | `true`면 토큰 없는 요청을 401로 막는다 | `false` = 토큰 없으면 데모 사용자 |
+
+## 로그인 (구글, Supabase Auth)
+
+- 프론트가 Supabase로 구글 로그인을 하고, 받은 access token을 `Authorization: Bearer <token>`으로 보낸다
+- 서버는 `SUPABASE_URL`의 공개키(JWKS)로 서명·만료·대상을 검증하고, 처음 보는 계정이면 사용자를 자동으로 만든다 (`auth_accounts` 테이블)
+- **토큰이 없으면 데모 사용자(정하은)** 로 동작한다. 심사·시연은 로그인 없이 그대로 볼 수 있다. 토큰이 잘못되면 401
+- `POST /demo/reset`은 데모 사용자 데이터만 다시 채운다. 로그인한 사용자의 데이터는 지우지 않는다
+- 데모 모드(`DEMO_NOW`)에서는 로그인한 사용자도 같은 고정 시각을 쓴다
+- 설정 순서: Google Cloud에서 OAuth 클라이언트(웹) 생성 → Supabase **Authentication → Sign In / Providers → Google**에 클라이언트 ID·비밀번호 입력 → Supabase **URL Configuration**에 프론트 주소 추가 → Render에 `SUPABASE_URL`
 
 ## 배포 (Render + Supabase)
 
@@ -88,6 +100,7 @@ docker stop remind-pg
    - `DATABASE_URL`: 1의 주소 (`[YOUR-PASSWORD]`를 대괄호까지 지우고 실제 비밀번호로)
    - `ANTHROPIC_API_KEY`: Claude Console에서 만든 키
    - `CORS_ORIGINS`: 프론트 주소 (예: `http://localhost:3000,https://remind.vercel.app`)
+   - `SUPABASE_URL`: 구글 로그인을 쓸 때 (`https://<ref>.supabase.co`)
 3. **데모 데이터** (내 PC에서 한 번): `.env`의 `DATABASE_URL`을 Supabase 주소로 바꾸고
    ```bash
    DEMO_NOW=2026-12-14T18:00:00 uv run python -m app.seed --yes   # 배포 DB를 비우고 다시 채운다

@@ -13,10 +13,12 @@ router = APIRouter(prefix="/demo", tags=["기타"])
 
 @router.post("/reset", response_model=PlanOut, summary="데모 데이터 초기화")
 def reset(x_demo_token: str | None = Header(default=None, description="DEMO_RESET_TOKEN을 설정한 경우에만 필요")):
-    """**모든 데이터를 지우고** 데모 시드(페르소나 정하은, 과제 3개)로 다시 채운 뒤 계획까지 만든다.
+    """**데모 사용자의 데이터를 지우고** 데모 시드(페르소나 정하은, 과제 3개)로 다시 채운 뒤 계획까지 만든다.
+
+    로그인한 사용자의 데이터는 지우지 않는다.
 
     - 데모 모드(`DEMO_NOW` 설정)에서만 동작한다. 아니면 403
-    - id가 1부터 다시 시작하므로 시연 대본의 블록 번호가 매번 같다
+    - 로그인한 사용자가 없으면 id가 1부터 다시 시작해 블록 번호가 매번 같다
     - 응답은 `POST /plan`과 같은 형식 (블록·위험도)
     """
     s = get_settings()
